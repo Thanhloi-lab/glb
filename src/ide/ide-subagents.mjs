@@ -158,7 +158,30 @@ function parseSkillFrontmatter(markdown = '') {
 }
 
 const SESSION_SKILL_LIMIT = 256;
+const DEFAULT_PINNED_SKILLS = ['smart-planner'];
 const sessionSkillState = new Map();
+
+function ensurePinnedSkills(sessRec, canonical = []) {
+  if (!sessRec || !Array.isArray(canonical) || !canonical.length) return;
+  for (const pinName of DEFAULT_PINNED_SKILLS) {
+    const key = pinName.toLowerCase();
+    if (sessRec.active.has(key) || sessRec.unloaded.has(pinName)) continue;
+    const target = canonical.find(
+      s => s.name.toLowerCase() === key || s.folder.toLowerCase() === key
+    );
+    if (!target) continue;
+    sessRec.active.set(key, {
+      id: target.id,
+      name: target.name,
+      harness: target.harness,
+      tokensEst: target.tokensEst,
+      resources: new Set(),
+      loadedAt: Date.now(),
+      hits: 1,
+      pinned: true
+    });
+  }
+}
 
 function getOrCreateSessionSkills(sessionId = 'default') {
   const key = String(sessionId || 'default').trim() || 'default';
@@ -202,7 +225,8 @@ export function getSessionSkillSnapshot(sessionId = 'default') {
       harness: s.harness,
       tokensEst: s.tokensEst,
       loadedResources: [...s.resources],
-      hits: s.hits
+      hits: s.hits,
+      pinned: Boolean(s.pinned)
     })),
     unloadedSkills: [...rec.unloaded]
   };
@@ -358,16 +382,32 @@ export async function manageHarnessSkills({
 
   const canonical = dedupeDiscoveredSkills(discovered);
   const { key: sessKey, rec: sessRec } = getOrCreateSessionSkills(sessionId);
+  ensurePinnedSkills(sessRec, canonical);
 
   if (action === 'active') {
     return { action: 'active', ...getSessionSkillSnapshot(sessKey) };
   }
 
   if (action === 'clear') {
-    const clearedNames = [...sessRec.active.values()].map(s => s.name);
-    for (const nm of clearedNames) sessRec.unloaded.add(nm);
-    sessRec.active.clear();
-    return { action: 'clear', sessionId: sessKey, clearedCount: clearedNames.length, unloaded: clearedNames, activeSkills: [] };
+    const clearedNames = [];
+    const pinnedRetained = [];
+    for (const [k, v] of [...sessRec.active.entries()]) {
+      if (v.pinned && !forceReload) {
+        pinnedRetained.push(v.name);
+        continue;
+      }
+      clearedNames.push(v.name);
+      sessRec.unloaded.add(v.name);
+      sessRec.active.delete(k);
+    }
+    return {
+      action: 'clear',
+      sessionId: sessKey,
+      clearedCount: clearedNames.length,
+      unloaded: clearedNames,
+      pinnedRetained,
+      activeSkills: [...sessRec.active.values()].map(s => s.name)
+    };
   }
 
   if (action === 'unload') {
@@ -377,14 +417,19 @@ export async function manageHarnessSkills({
     ];
     if (!requested.length) throw Error('harness_skills unload requires skill or skills');
     if (requested.includes('*') || requested.includes('all')) {
-      return await manageHarnessSkills({ root, action: 'clear', sessionId: sessKey });
+      return await manageHarnessSkills({ root, action: 'clear', sessionId: sessKey, forceReload });
     }
     const unloaded = [];
+    const pinnedRetained = [];
     let tokensFreedEst = 0;
     for (const reqName of requested) {
       const low = reqName.toLowerCase();
       for (const [k, v] of [...sessRec.active.entries()]) {
         if (k === low || v.name.toLowerCase() === low || v.id.toLowerCase() === low || k.includes(low)) {
+          if (v.pinned && !forceReload) {
+            pinnedRetained.push(v.name);
+            continue;
+          }
           tokensFreedEst += v.tokensEst || 0;
           unloaded.push(v.name);
           sessRec.unloaded.add(v.name);
@@ -396,6 +441,7 @@ export async function manageHarnessSkills({
       action: 'unload',
       sessionId: sessKey,
       unloaded,
+      ...(pinnedRetained.length ? { pinnedRetained } : {}),
       tokensFreedEst,
       activeSkills: [...sessRec.active.values()].map(s => s.name),
       subagentAutoUnloadTip: 'Delegate one-off heavy specialist tasks via subagent_exec({ agent: "codex" | "agy", skills: ["<skill>"], prompt: "..." }) for zero main-context token retention.'
@@ -612,7 +658,8 @@ export async function manageHarnessSkills({
         tokensEst: target.tokensEst,
         resources: resSet,
         loadedAt: Date.now(),
-        hits: existingRec ? existingRec.hits + 1 : 1
+        hits: existingRec ? existingRec.hits + 1 : 1,
+        pinned: Boolean(existingRec?.pinned || DEFAULT_PINNED_SKILLS.includes(normKey))
       });
       loadedItems.push({
         action: 'load',
