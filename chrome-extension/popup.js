@@ -1,7 +1,45 @@
-const bridgeEl = document.getElementById('bridge-state');
+const bridgePill = document.getElementById('bridge-pill');
+const bridgePillText = document.getElementById('bridge-pill-text');
+const offlineAlert = document.getElementById('offline-alert');
+const projectNameEl = document.getElementById('project-name');
+const projectPathEl = document.getElementById('project-path');
 const tabEl = document.getElementById('tab-state');
 const cardsEl = document.getElementById('cards-state');
 const msgEl = document.getElementById('msg');
+
+const btnPrimary = document.getElementById('btn-primary-action');
+const btnPrimaryLabel = document.getElementById('btn-primary-label');
+const btnToggle = document.getElementById('btn-toggle-autopilot');
+const btnToggleLabel = document.getElementById('btn-toggle-label');
+const btnCopyUrl = document.getElementById('btn-copy-url');
+const btnForceProceed = document.getElementById('btn-force-proceed');
+const btnOpenDashboard = document.getElementById('btn-open-dashboard');
+const btnCleanse = document.getElementById('btn-cleanse');
+
+const uiState = {
+  bridgeOnline: false,
+  mcpUrl: '',
+  geminiTab: null,
+  autoPilotActive: false
+};
+
+function formatDisplayPath(rawPath) {
+  const value = String(rawPath || '').trim();
+  if (!value) return '';
+  const match = value.match(/^\/mnt\/([a-z])(?:\/(.*))?$/i);
+  if (match) {
+    const drive = match[1].toUpperCase();
+    const rest = (match[2] || '').replace(/\//g, '\\');
+    return rest ? `${drive}:\\${rest}` : `${drive}:\\`;
+  }
+  return value;
+}
+
+function setFeedback(text, tone = '') {
+  if (!msgEl) return;
+  msgEl.textContent = text;
+  msgEl.className = 'feedback' + (tone ? ` is-${tone}` : '');
+}
 
 async function findGeminiTab() {
   if (!chrome?.tabs?.query) return null;
@@ -17,96 +55,253 @@ async function ensureInjectedAndSend(tab, payload) {
     if (res) return res;
   } catch {}
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-  await new Promise(r => setTimeout(r, 150));
+  await new Promise(r => setTimeout(r, 180));
   return await chrome.tabs.sendMessage(tab.id, { target: 'MCP_POPUP_CONTROL', ...payload });
 }
 
-async function refreshStatus() {
-  try {
-    const r = await fetch('http://127.0.0.1:8788/api/autopilot/nudge?sinceMediaId=9007199254740991&omitDataUri=1', { cache: 'no-store' });
-    if (r.ok) {
-      const d = await r.json();
-      bridgeEl.textContent = 'ONLINE (' + (d.activeWorkspace || 'mcp') + ')';
-      bridgeEl.className = 'val pill-ok';
-    } else {
-      bridgeEl.textContent = 'HTTP ' + r.status;
-      bridgeEl.className = 'val pill-warn';
-    }
-  } catch {
-    bridgeEl.textContent = 'Offline (:8788)';
-    bridgeEl.className = 'val pill-warn';
+function updateActionButtons() {
+  if (!uiState.geminiTab) {
+    btnPrimaryLabel.textContent = 'Mở Gemini Web';
+    btnToggle.hidden = true;
+    btnForceProceed.disabled = true;
+    return;
   }
 
-  try {
-    const tab = await findGeminiTab();
-    if (!tab) {
-      tabEl.textContent = 'No Gemini tab open';
-      cardsEl.textContent = '—';
-      return;
-    }
-    const st = await ensureInjectedAndSend(tab, { action: 'status' });
-    if (st?.ok) {
-      tabEl.textContent = st.active ? 'ACTIVE (' + st.approvedCount + ' ok / ' + st.proceededCount + ' go)' : 'PAUSED';
-      tabEl.className = 'val ' + (st.active ? 'pill-ok' : 'pill-warn');
-      cardsEl.textContent = st.attachedCards?.length ? st.attachedCards.join(', ') : 'None in box';
-    }
-  } catch {
-    tabEl.textContent = 'Ready to inject';
+  btnPrimaryLabel.textContent = 'Gắn thẻ @Local MCP vào ô chat';
+  btnToggle.hidden = false;
+  btnForceProceed.disabled = false;
+
+  if (uiState.autoPilotActive) {
+    btnToggle.className = 'btn-soft-warn';
+    btnToggleLabel.textContent = 'Tạm dừng chế độ tự động';
+  } else {
+    btnToggle.className = 'btn-soft-ok';
+    btnToggleLabel.textContent = 'Bật lại chế độ tự động';
   }
 }
 
-document.getElementById('btn-activate').addEventListener('click', async () => {
+async function refreshStatus() {
+  // 1. Check local GLB Bridge & active workspace/URL
+  try {
+    const statusRes = await fetch('http://127.0.0.1:8788/api/status', { cache: 'no-store' });
+    if (statusRes.ok) {
+      const s = await statusRes.json();
+      uiState.bridgeOnline = true;
+      uiState.mcpUrl = String(s.url || '').trim();
+      bridgePill.className = 'pill is-ok';
+      bridgePillText.textContent = 'Đang chạy';
+      offlineAlert.hidden = true;
+      projectNameEl.textContent = s.activeWorkspace || 'Mặc định';
+      projectPathEl.textContent = formatDisplayPath(s.root || '');
+      projectPathEl.title = s.root || '';
+    } else {
+      throw new Error(`HTTP ${statusRes.status}`);
+    }
+  } catch {
+    uiState.bridgeOnline = false;
+    uiState.mcpUrl = '';
+    bridgePill.className = 'pill is-err';
+    bridgePillText.textContent = 'Chưa bật GLB';
+    offlineAlert.hidden = false;
+    projectNameEl.textContent = 'Chưa kết nối';
+    projectPathEl.textContent = '';
+  }
+
+  // 2. Check open Gemini tab & Auto-Pilot state
+  try {
+    const tab = await findGeminiTab();
+    uiState.geminiTab = tab;
+    if (!tab) {
+      uiState.autoPilotActive = false;
+      tabEl.textContent = 'Chưa mở tab Gemini';
+      tabEl.className = 'status-value is-muted';
+      cardsEl.textContent = '—';
+      cardsEl.className = 'status-value is-muted';
+      updateActionButtons();
+      return;
+    }
+
+    const st = await ensureInjectedAndSend(tab, { action: 'status' });
+    if (st?.ok) {
+      uiState.autoPilotActive = Boolean(st.active);
+      if (st.active) {
+        const parts = [];
+        if (st.approvedCount > 0) parts.push(`duyệt ${st.approvedCount}`);
+        if (st.proceededCount > 0) parts.push(`chạy tiếp ${st.proceededCount}`);
+        tabEl.textContent = parts.length ? `Đang bật (${parts.join(' · ')})` : 'Đang bật tự động';
+        tabEl.className = 'status-value is-ok';
+      } else {
+        tabEl.textContent = 'Đang tạm dừng';
+        tabEl.className = 'status-value is-warn';
+      }
+
+      if (Array.isArray(st.attachedCards) && st.attachedCards.length) {
+        cardsEl.textContent = st.attachedCards.join(', ');
+        cardsEl.className = 'status-value is-ok';
+      } else {
+        cardsEl.textContent = 'Chưa gắn trong ô chat';
+        cardsEl.className = 'status-value is-muted';
+      }
+    } else {
+      uiState.autoPilotActive = false;
+      tabEl.textContent = 'Đã mở (chưa kích hoạt)';
+      tabEl.className = 'status-value is-warn';
+      cardsEl.textContent = '—';
+      cardsEl.className = 'status-value is-muted';
+    }
+  } catch {
+    uiState.autoPilotActive = false;
+    tabEl.textContent = 'Sẵn sàng kết nối';
+    tabEl.className = 'status-value is-muted';
+    cardsEl.textContent = '—';
+    cardsEl.className = 'status-value is-muted';
+  }
+
+  updateActionButtons();
+}
+
+// Primary button: Open Gemini OR Insert @Local MCP card
+btnPrimary.addEventListener('click', async () => {
   const tab = await findGeminiTab();
   if (!tab) {
-    await chrome.tabs.create({ url: 'https://gemini.google.com/app' });
+    if (chrome?.tabs?.create) {
+      await chrome.tabs.create({ url: 'https://gemini.google.com/app' });
+      window.close();
+    }
+    return;
+  }
+
+  btnPrimary.disabled = true;
+  setFeedback('Đang gắn thẻ @Local MCP vào ô chat…');
+  try {
+    await chrome.tabs.update(tab.id, { active: true });
+    const res = await ensureInjectedAndSend(tab, { action: 'tag_now' });
+    if (res?.ok) {
+      if (res.attachedCards?.length) {
+        setFeedback(`Đã gắn thẻ: ${res.attachedCards.join(', ')}`, 'ok');
+      } else {
+        setFeedback('Đã kiểm tra ô chat. Nếu chưa thấy thẻ, hãy gõ @ để kiểm tra kết nối MCP.', 'warn');
+      }
+    } else {
+      setFeedback(res?.error || 'Hãy mở một cuộc trò chuyện trên Gemini trước.', 'warn');
+    }
+  } catch {
+    setFeedback('Không thể thao tác trên tab Gemini. Hãy tải lại tab rồi thử lại.', 'err');
+  } finally {
+    btnPrimary.disabled = false;
+    await refreshStatus();
+  }
+});
+
+// Single smart toggle for Pause / Resume Auto-Pilot
+btnToggle.addEventListener('click', async () => {
+  const tab = await findGeminiTab();
+  if (!tab) {
+    setFeedback('Hãy mở tab Gemini Web trước.', 'warn');
+    return;
+  }
+  btnToggle.disabled = true;
+  try {
+    const nextAction = uiState.autoPilotActive ? 'pause' : 'resume';
+    await ensureInjectedAndSend(tab, { action: nextAction });
+    setFeedback(
+      nextAction === 'pause' ? 'Đã tạm dừng chế độ tự động trên tab Gemini.' : 'Đã bật lại chế độ tự động trên tab Gemini.',
+      nextAction === 'pause' ? 'warn' : 'ok'
+    );
+  } catch {
+    setFeedback('Không thể đổi trạng thái trên tab Gemini.', 'err');
+  } finally {
+    btnToggle.disabled = false;
+    await refreshStatus();
+  }
+});
+
+// Copy Complete MCP URL directly from extension
+btnCopyUrl.addEventListener('click', async () => {
+  let url = uiState.mcpUrl;
+  if (!url) {
+    try {
+      const r = await fetch('http://127.0.0.1:8788/api/status', { cache: 'no-store' });
+      if (r.ok) {
+        const d = await r.json();
+        url = String(d.url || '').trim();
+        uiState.mcpUrl = url;
+      }
+    } catch {}
+  }
+  if (!url) {
+    setFeedback('Chưa lấy được link MCP. Hãy bật máy chủ GLB trước.', 'err');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    setFeedback('Đã sao chép link MCP! Dán vào Gemini Web để kết nối.', 'ok');
+  } catch {
+    setFeedback('Không thể sao chép tự động. Hãy mở Bảng quản lý để copy.', 'warn');
+  }
+});
+
+// Force Proceed / Allow click
+btnForceProceed.addEventListener('click', async () => {
+  const tab = await findGeminiTab();
+  if (!tab) {
+    setFeedback('Chưa mở tab Gemini Web.', 'warn');
+    return;
+  }
+  btnForceProceed.disabled = true;
+  setFeedback('Đang kiểm tra nút cho phép và thúc Gemini chạy tiếp…');
+  try {
+    await chrome.tabs.update(tab.id, { active: true });
+    const res = await ensureInjectedAndSend(tab, { action: 'force_proceed' });
+    setFeedback(res?.ok ? 'Đã gửi tín hiệu chạy tiếp cho tab Gemini.' : 'Không thể thúc chạy tiếp lúc này.', res?.ok ? 'ok' : 'warn');
+  } catch {
+    setFeedback('Không kết nối được với tab Gemini.', 'err');
+  } finally {
+    btnForceProceed.disabled = false;
+    await refreshStatus();
+  }
+});
+
+// Open or focus Local GLB Dashboard
+btnOpenDashboard.addEventListener('click', async () => {
+  const dashUrl = 'http://127.0.0.1:8788/';
+  if (chrome?.tabs?.query) {
+    const existing = await chrome.tabs.query({ url: ['http://127.0.0.1:8788/*', 'http://localhost:8788/*'] });
+    if (existing[0]?.id) {
+      await chrome.tabs.update(existing[0].id, { active: true });
+      if (existing[0].windowId) {
+        await chrome.windows?.update?.(existing[0].windowId, { focused: true }).catch(() => {});
+      }
+      window.close();
+      return;
+    }
+    await chrome.tabs.create({ url: dashUrl });
     window.close();
-    return;
-  }
-  await chrome.tabs.update(tab.id, { active: true });
-  const res = await ensureInjectedAndSend(tab, { action: 'resume' });
-  msgEl.textContent = res?.ok ? 'Auto-Pilot active on Gemini tab.' : 'Injected into Gemini tab.';
-  await refreshStatus();
-});
-
-document.getElementById('btn-tag').addEventListener('click', async () => {
-  const tab = await findGeminiTab();
-  if (!tab) {
-    msgEl.textContent = 'Open a Gemini chat tab first.';
-    return;
-  }
-  msgEl.textContent = 'Selecting @Local MCP card…';
-  const res = await ensureInjectedAndSend(tab, { action: 'tag_now' });
-  if (res?.ok) {
-    msgEl.textContent = res.attachedCards?.length
-      ? 'Attached card: ' + res.attachedCards.join(' + ')
-      : 'Checked composer (open @ menu if disconnected).';
   } else {
-    msgEl.textContent = res?.error || 'Could not access prompt box.';
+    window.open(dashUrl, '_blank', 'noopener');
   }
-  await refreshStatus();
 });
 
-document.getElementById('btn-cleanse')?.addEventListener('click', async () => {
-  msgEl.textContent = 'Cleansing inactive tabs & caches…';
+// Cleanse browser memory & background tabs
+btnCleanse.addEventListener('click', async () => {
+  btnCleanse.disabled = true;
+  setFeedback('Đang dọn bộ nhớ đệm và tab nền không dùng…');
   try {
     const res = await chrome.runtime.sendMessage({ type: 'MCP_CLEANSE_MEMORY', aggressive: true, reason: 'popup_button' });
     if (res?.ok) {
-      msgEl.textContent = `Freed ${res.discardedCount || 0} bg tabs, ${res.closedDuplicates || 0} dupes, ${res.purgedGeminiTabs || 0} caches.`;
+      const freed = res.discardedCount || 0;
+      const dupes = res.closedDuplicates || 0;
+      const purged = res.purgedGeminiTabs || 0;
+      setFeedback(`Đã dọn xong: giải phóng ${freed} tab nền, đóng ${dupes} tab trùng, làm nhẹ ${purged} tab Gemini.`, 'ok');
     } else {
-      msgEl.textContent = res?.error || 'Cleanse completed.';
+      setFeedback(res?.error || 'Đã dọn bộ nhớ hoàn tất.', 'ok');
     }
-  } catch (err) {
-    msgEl.textContent = String(err?.message || err);
+  } catch {
+    setFeedback('Không thể dọn bộ nhớ lúc này.', 'err');
+  } finally {
+    btnCleanse.disabled = false;
+    await refreshStatus();
   }
-  await refreshStatus();
-});
-
-document.getElementById('btn-pause').addEventListener('click', async () => {
-  const tab = await findGeminiTab();
-  if (!tab) return;
-  await ensureInjectedAndSend(tab, { action: 'pause' });
-  msgEl.textContent = 'Auto-Pilot paused.';
-  await refreshStatus();
 });
 
 void refreshStatus();

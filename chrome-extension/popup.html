@@ -1,128 +1,464 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="utf-8">
-  <title>Gemini Local Bridge (GLB) Auto-Pilot</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cầu nối Gemini — Trợ lý trên trình duyệt</title>
   <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --subtle: #f1f4f8;
+      --border: #e5e7eb;
+      --border-strong: #cbd5e1;
+      --text: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --primary: #111827;
+      --primary-hover: #1f2937;
+      --accent: #2563eb;
+      --ok-bg: #ecfdf5;
+      --ok-fg: #047857;
+      --ok-bd: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-fg: #b45309;
+      --warn-bd: #fde68a;
+      --err-bg: #fef2f2;
+      --err-fg: #b91c1c;
+      --err-bd: #fecaca;
+    }
+
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
     body {
       margin: 0;
-      width: 340px;
-      padding: 16px;
-      background: #0b1120;
-      color: #f8fafc;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      width: 372px;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    .hdr {
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Header */
+    .header {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid #1e293b;
+      justify-content: space-between;
+      gap: 10px;
     }
-    .hdr img {
-      width: 36px;
-      height: 36px;
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand img {
+      width: 32px;
+      height: 32px;
       border-radius: 8px;
       flex-shrink: 0;
     }
-    .hdr-title {
+
+    .brand-name {
       font-size: 15px;
-      font-weight: 800;
-      line-height: 1.25;
-      color: #ffffff;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      line-height: 1.2;
     }
-    .hdr-sub {
+
+    .brand-sub {
       font-size: 12px;
-      color: #cbd5e1;
+      color: var(--text-muted);
       margin-top: 2px;
     }
-    .status-box {
-      margin: 12px 0;
-      padding: 12px;
-      border-radius: 10px;
-      background: #0f172a;
-      border: 1px solid #334155;
-      font-size: 12.5px;
-      line-height: 1.5;
-    }
-    .row {
-      display: flex;
-      justify-content: space-between;
+
+    .pill {
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      flex-shrink: 0;
     }
-    .row + .row { margin-top: 6px; }
-    .lbl { color: #94a3b8; font-weight: 600; }
-    .val { color: #ffffff; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
-    .pill-ok { color: #4ade80; }
-    .pill-warn { color: #fbbf24; }
-    .actions {
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .pill.is-ok {
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      border-color: var(--ok-bd);
+    }
+
+    .pill.is-ok .pill-dot { background: #10b981; }
+
+    .pill.is-warn {
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border-color: var(--warn-bd);
+    }
+
+    .pill.is-warn .pill-dot { background: #f59e0b; }
+
+    .pill.is-err {
+      background: var(--err-bg);
+      color: var(--err-fg);
+      border-color: var(--err-bd);
+    }
+
+    .pill.is-err .pill-dot { background: #ef4444; }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .status-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .status-row + .status-row {
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+    }
+
+    .status-label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .status-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      text-align: right;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status-value.is-ok { color: var(--ok-fg); }
+    .status-value.is-warn { color: var(--warn-fg); }
+    .status-value.is-muted { color: var(--text-muted); font-weight: 500; }
+
+    .status-sub {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      margin-top: 1px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Offline helper banner */
+    .alert-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-bd);
+      color: var(--warn-fg);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    /* Buttons */
+    .primary-stack {
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
-    button {
-      width: 100%;
-      min-height: 48px;
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 800;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
-    button.btn-primary {
-      background: #ffffff;
-      color: #000000;
-      border: 2px solid #ffffff;
+
+    button {
+      font: 600 13px/1.25 inherit;
+      border-radius: 9px;
+      padding: 9px 12px;
+      min-height: 38px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
     }
-    button.btn-secondary {
-      background: #000000;
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      width: 100%;
+      background: var(--primary);
       color: #ffffff;
-      border: 1.5px solid #ffffff;
+      border: 1px solid var(--primary);
     }
-    .note {
-      margin-top: 10px;
-      font-size: 11.5px;
-      color: #cbd5e1;
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      width: 100%;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--subtle);
+      border-color: #94a3b8;
+    }
+
+    .btn-soft-ok {
+      width: 100%;
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      border: 1px solid var(--ok-bd);
+    }
+
+    .btn-soft-ok:hover:not(:disabled) {
+      background: #d1fae5;
+    }
+
+    .btn-soft-warn {
+      width: 100%;
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border: 1px solid var(--warn-bd);
+    }
+
+    .btn-soft-warn:hover:not(:disabled) {
+      background: #fef3c7;
+    }
+
+    .btn-compact {
+      font-size: 12.5px;
+      padding: 8px 10px;
+      min-height: 36px;
+    }
+
+    .btn-icon-svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    /* Feedback bar */
+    .feedback {
+      min-height: 20px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      background: var(--subtle);
+      border: 1px solid var(--border);
       text-align: center;
-      min-height: 16px;
+    }
+
+    .feedback.is-ok {
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      border-color: var(--ok-bd);
+    }
+
+    .feedback.is-warn {
+      background: var(--warn-bg);
+      color: var(--warn-fg);
+      border-color: var(--warn-bd);
+    }
+
+    .feedback.is-err {
+      background: var(--err-bg);
+      color: var(--err-fg);
+      border-color: var(--err-bd);
+    }
+
+    /* Collapsible Help */
+    .help-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 8px 12px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .help-box summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    .help-box summary::-webkit-details-marker { display: none; }
+
+    .help-box summary::after {
+      content: "▸";
+      color: var(--text-muted);
+      transition: transform 0.14s ease;
+    }
+
+    .help-box[open] summary::after {
+      transform: rotate(90deg);
+    }
+
+    .help-list {
+      margin: 8px 0 2px;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      line-height: 1.45;
     }
   </style>
 </head>
 <body>
-  <div class="hdr">
-    <img src="icons/icon48.png" alt="MCP Icon">
-    <div>
-      <div class="hdr-title">GLB Auto-Pilot v7.7.4</div>
-      <div class="hdr-sub">Gemini Local Bridge • Lean Memory Engine</div>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="Logo Cầu nối Gemini">
+        <div>
+          <div class="brand-name">Cầu nối Gemini</div>
+          <div class="brand-sub">Trợ lý tự động trên Gemini Web</div>
+        </div>
+      </div>
+      <div id="bridge-pill" class="pill">
+        <span class="pill-dot"></span>
+        <span id="bridge-pill-text">Đang kiểm tra…</span>
+      </div>
+    </header>
+
+    <!-- Offline hint (only visible when local GLB is unreachable) -->
+    <div id="offline-alert" class="alert-box" hidden>
+      Chưa kết nối được với máy chủ GLB tại <strong>127.0.0.1:8788</strong>. Hãy kiểm tra Docker Desktop hoặc khởi chạy GLB trên máy trước.
     </div>
+
+    <!-- Clean Status Summary Card -->
+    <section class="card" aria-label="Trạng thái kết nối">
+      <div class="status-list">
+        <div class="status-row">
+          <span class="status-label">Dự án đang mở</span>
+          <div class="status-value" id="project-state">
+            <span id="project-name">—</span>
+            <span id="project-path" class="status-sub"></span>
+          </div>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Tab Gemini Web</span>
+          <div class="status-value" id="tab-state">Đang kiểm tra…</div>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Thẻ @Local MCP</span>
+          <div class="status-value" id="cards-state">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Actions -->
+    <section class="primary-stack" aria-label="Thao tác chính">
+      <button id="btn-primary-action" type="button" class="btn-primary">
+        <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        <span id="btn-primary-label">Gắn thẻ @Local MCP vào ô chat</span>
+      </button>
+
+      <button id="btn-toggle-autopilot" type="button" class="btn-soft-ok">
+        <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+        <span id="btn-toggle-label">Tạm dừng chế độ tự động</span>
+      </button>
+    </section>
+
+    <!-- Secondary Quick Tools (2x2 clean grid) -->
+    <section class="quick-grid" aria-label="Công cụ nhanh">
+      <button id="btn-copy-url" type="button" class="btn-secondary btn-compact" title="Sao chép link MCP để dán vào Gemini Web">
+        <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span>Chép link MCP</span>
+      </button>
+
+      <button id="btn-force-proceed" type="button" class="btn-secondary btn-compact" title="Bấm cho phép hoặc thúc Gemini chạy tiếp lượt kế tiếp">
+        <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        <span>Thúc chạy tiếp</span>
+      </button>
+
+      <button id="btn-open-dashboard" type="button" class="btn-secondary btn-compact" title="Mở bảng điều khiển quản lý dự án tại http://127.0.0.1:8788">
+        <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Bảng quản lý</span>
+      </button>
+
+      <button id="btn-cleanse" type="button" class="btn-secondary btn-compact" title="Dọn bộ nhớ đệm và tab nền không dùng để trình duyệt nhẹ hơn">
+        <svg class="btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+        <span>Dọn bộ nhớ tab</span>
+      </button>
+    </section>
+
+    <!-- Status Feedback -->
+    <div id="msg" class="feedback" role="status" aria-live="polite">Sẵn sàng hỗ trợ Gemini Web.</div>
+
+    <!-- Collapsible Plain-Vietnamese Guide -->
+    <details class="help-box">
+      <summary>Tiện ích này giúp bạn làm gì?</summary>
+      <ul class="help-list">
+        <li><strong>Tự chạy tiếp tác vụ dài:</strong> Tự bấm nút cho phép (Allow) và gửi tiếp lượt mới khi lệnh chạy nền trên máy hoàn tất.</li>
+        <li><strong>Gắn đúng thẻ @Local MCP:</strong> Chọn đúng thẻ kết nối thật trong khung chat để Gemini đọc và sửa được file local.</li>
+        <li><strong>Xem file trực tiếp trong chat:</strong> Tự hiển thị ảnh, video, âm thanh và mô hình 3D từ thư mục dự án ngay trong cuộc trò chuyện.</li>
+      </ul>
+    </details>
   </div>
-  <div class="status-box">
-    <div class="row">
-      <span class="lbl">Local Bridge</span>
-      <span id="bridge-state" class="val">Checking…</span>
-    </div>
-    <div class="row">
-      <span class="lbl">Gemini Tab</span>
-      <span id="tab-state" class="val">Checking…</span>
-    </div>
-    <div class="row">
-      <span class="lbl">Attached Cards</span>
-      <span id="cards-state" class="val">—</span>
-    </div>
-  </div>
-  <div class="actions">
-    <button id="btn-activate" type="button" class="btn-primary">▶ Activate / Open Gemini</button>
-    <button id="btn-tag" type="button" class="btn-secondary">⚡ Insert @Local MCP Card</button>
-    <button id="btn-cleanse" type="button" class="btn-secondary">🧹 Cleanse Tab Memory</button>
-    <button id="btn-pause" type="button" class="btn-secondary">⏸ Pause Auto-Pilot</button>
-  </div>
-  <div id="msg" class="note">Strictly 1 real card per MCP • Zero plain-text spam</div>
+
   <script src="popup.js"></script>
 </body>
 </html>

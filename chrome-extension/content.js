@@ -6437,24 +6437,24 @@
   const initRight = Number.isFinite(savedBadgePos?.right)
     ? Math.max(6, Math.min(Math.max(6, window.innerWidth - 62), savedBadgePos.right))
     : 8;
-  badge.style.cssText = `position:fixed;top:${initTop}px;right:${initRight}px;z-index:999999;width:54px;min-height:54px;box-sizing:border-box;background:#EEF4FF;color:#1E3A8A;border:1px solid #BFDBFE;border-radius:13px;padding:5px 4px;font-family:system-ui,-apple-system,sans-serif;font-size:10.5px;font-weight:700;box-shadow:0 4px 12px rgba(30,58,138,0.14);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:grab;user-select:none;touch-action:none;`;
-  badge.title = 'Auto-Pilot Active (0 approved, 0 proceeded) — Drag to move anywhere, click top to pause/stop';
+  badge.style.cssText = `position:fixed;top:${initTop}px;right:${initRight}px;z-index:999999;min-width:96px;box-sizing:border-box;background:#FFFFFF;color:#111827;border:1px solid #CBD5E1;border-radius:12px;padding:7px 8px;font-family:Inter,system-ui,-apple-system,sans-serif;font-size:11.5px;font-weight:600;box-shadow:0 6px 18px rgba(15,23,42,0.12);display:flex;flex-direction:column;align-items:stretch;gap:6px;cursor:grab;user-select:none;touch-action:none;`;
+  badge.title = 'Cầu nối Gemini đang bật tự động — Kéo để di chuyển, bấm phần trên để tạm dừng/bật lại';
   const topBadgeRow = document.createElement('div');
-  topBadgeRow.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:3px;pointer-events:none;width:100%;';
+  topBadgeRow.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:5px;pointer-events:none;width:100%;';
   const pcIcon = document.createElement('img');
   pcIcon.id = 'gemini-autopilot-icon';
   pcIcon.src = /2\b/.test(detectActiveConnector()) ? MCP_N2_PNG_URI : MCP_N1_PNG_URI;
-  pcIcon.style.cssText = 'width:13px;height:13px;object-fit:contain;border-radius:3px;flex-shrink:0;pointer-events:none;';
+  pcIcon.style.cssText = 'width:15px;height:15px;object-fit:contain;border-radius:4px;flex-shrink:0;pointer-events:none;';
   const status = document.createElement('span');
   status.id = 'gemini-autopilot-status';
-  status.textContent = 'AP';
-  status.style.cssText = 'white-space:nowrap;letter-spacing:-0.02em;font-size:10px;line-height:1;';
+  status.textContent = 'Tự động';
+  status.style.cssText = 'white-space:nowrap;font-size:11.5px;font-weight:700;line-height:1.1;color:#047857;';
   topBadgeRow.append(pcIcon, status);
   const forceBtn = document.createElement('button');
   forceBtn.id = 'gemini-autopilot-force';
   forceBtn.type = 'button';
-  forceBtn.textContent = `▶ ${shortConn()}`;
-  forceBtn.style.cssText = 'background:#DBEAFE;color:#1E3A8A;border:1px solid #93C5FD;border-radius:7px;padding:2px 4px;width:44px;font-size:9.5px;font-weight:700;cursor:pointer;line-height:1.15;white-space:nowrap;text-align:center;';
+  forceBtn.textContent = '▶ Chạy tiếp';
+  forceBtn.style.cssText = 'background:#111827;color:#FFFFFF;border:1px solid #111827;border-radius:7px;padding:4px 8px;width:100%;font-size:11px;font-weight:600;cursor:pointer;line-height:1.2;white-space:nowrap;text-align:center;';
   let suppressNextBadgeClick = false;
   forceBtn.onclick = event => {
     event.stopPropagation();
@@ -6522,8 +6522,8 @@
   badge.append(topBadgeRow, forceBtn);
   badge.onclick = () => {
     if (suppressNextBadgeClick) { suppressNextBadgeClick = false; return; }
-    if (!active()) { resume('Resumed by badge click'); return; }
-    if (confirm('Stop Gemini Auto-Pilot?')) stop('Stopped', true);
+    if (!active()) { resume('Đã bật lại từ nút nổi'); return; }
+    if (confirm('Tạm dừng chế độ tự động trên tab Gemini này?')) stop('Đã tạm dừng', false);
   };
   document.body.appendChild(badge);
 
@@ -6532,28 +6532,36 @@
     const fb = document.getElementById('gemini-autopilot-force');
     const bg = document.getElementById('gemini-autopilot-badge');
     const isAct = active();
-    if (fb) fb.textContent = isAct ? `▶ ${shortConn()}` : '▶ ON';
+    if (fb) {
+      fb.textContent = isAct ? '▶ Chạy tiếp' : '▶ Bật lại';
+      fb.style.background = isAct ? '#111827' : '#047857';
+      fb.style.borderColor = isAct ? '#111827' : '#047857';
+    }
     if (bg) {
-      bg.style.background = isAct ? '#EEF4FF' : '#FFF1F2';
-      bg.style.color = isAct ? '#1E3A8A' : '#9F1239';
-      bg.style.borderColor = isAct ? '#BFDBFE' : '#FECDD3';
+      bg.style.background = isAct ? '#FFFFFF' : '#FFFBEB';
+      bg.style.color = isAct ? '#111827' : '#B45309';
+      bg.style.borderColor = isAct ? '#CBD5E1' : '#FDE68A';
       const ns = lastBridgeState?.nextSchedule;
       const schedHint = ns && Number.isFinite(ns.inSec)
-        ? ` · Next schedule "${ns.title || ns.id}" in ${ns.inSec < 60 ? ns.inSec + 's' : (ns.inSec < 3600 ? Math.ceil(ns.inSec / 60) + 'm' : (ns.inSec / 3600).toFixed(1) + 'h')}`
+        ? ` · Hẹn chạy "${ns.title || ns.id}" sau ${ns.inSec < 60 ? ns.inSec + 's' : (ns.inSec < 3600 ? Math.ceil(ns.inSec / 60) + ' phút' : (ns.inSec / 3600).toFixed(1) + ' giờ')}`
         : '';
-      const fullText = reason || `${isAct ? 'Active' : 'Paused'} (${approvedCount} approved, ${proceededCount} proceeded)${schedHint}`;
-      bg.title = `Auto-Pilot: ${fullText} — Drag to move, click to pause/resume`;
+      const fullText = reason || `${isAct ? 'Đang bật tự động' : 'Đang tạm dừng'} (đã duyệt ${approvedCount}, chạy tiếp ${proceededCount})${schedHint}`;
+      bg.title = `Cầu nối Gemini: ${fullText} — Kéo để di chuyển, bấm để tạm dừng/bật lại`;
     }
     if (st) {
       const ns = isAct ? lastBridgeState?.nextSchedule : null;
       if (!isAct) {
-        st.textContent = '⏸';
+        st.textContent = 'Tạm dừng';
+        st.style.color = '#B45309';
       } else if (reason && /⏳|Job/i.test(reason)) {
-        st.textContent = '⏳';
+        st.textContent = 'Đang chạy';
+        st.style.color = '#2563EB';
       } else if (ns && Number.isFinite(ns.inSec)) {
-        st.textContent = ns.inSec < 60 ? `⏰${ns.inSec}s` : (ns.inSec < 3600 ? `⏰${Math.ceil(ns.inSec / 60)}m` : `⏰${Math.round(ns.inSec / 3600)}h`);
+        st.textContent = ns.inSec < 60 ? `Hẹn ${ns.inSec}s` : (ns.inSec < 3600 ? `Hẹn ${Math.ceil(ns.inSec / 60)}p` : `Hẹn ${Math.round(ns.inSec / 3600)}g`);
+        st.style.color = '#2563EB';
       } else {
-        st.textContent = 'AP';
+        st.textContent = 'Tự động';
+        st.style.color = '#047857';
       }
     }
   }
@@ -8663,6 +8671,18 @@
       }
       if (msg.action === 'pause') {
         stop('Paused from toolbar popup', false);
+        sendResponse({ ok: true, active: active() });
+        return false;
+      }
+      if (msg.action === 'force_proceed') {
+        if (!active()) resume('Đã bật lại từ tiện ích');
+        expandCollapsedToolDrawers(true);
+        refreshReusedAllowButtons();
+        if (findAllowTarget()) {
+          void checkAllowButtons();
+        } else {
+          void forceProceed('Popup force button');
+        }
         sendResponse({ ok: true, active: active() });
         return false;
       }

@@ -2,7 +2,7 @@ import http from 'node:http';
 import {networkInterfaces} from 'node:os';
 import path from 'node:path';
 import childProcess from 'node:child_process';
-import {readFile, writeFile, realpath, lstat, open} from 'node:fs/promises';
+import {readFile, writeFile, realpath, lstat, open, stat as fsStat, readdir} from 'node:fs/promises';
 import {createReadStream, existsSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {pipeline} from 'node:stream/promises';
@@ -25,6 +25,34 @@ function cleanProtoObj(val, depth = 0) {
     out[k] = cleanProtoObj(v, depth + 1);
   }
   return out;
+}
+const FS_NOISE_DIRS = new Set([
+  '$recycle.bin',
+  'system volume information',
+  '$sysreset',
+  'recovery',
+  'config.msi',
+  'node_modules',
+  '.git',
+  '__pycache__'
+]);
+function toWindowsPath(p) {
+  if (process.platform !== 'win32') {
+    const m = String(p || '').match(/^\/mnt\/([a-z])(?:\/(.*))?$/i);
+    if (m) return `${m[1].toUpperCase()}:\\${(m[2] || '').replace(/\//g, '\\')}`;
+  }
+  return p;
+}
+function normalizeInputPath(raw) {
+  const trimmed = String(raw ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+  if (process.platform !== 'win32') {
+    const m = trimmed.match(/^([a-zA-Z]):[\\/]?(.*)$/);
+    if (m) {
+      const rest = m[2].replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+      return `/mnt/${m[1].toLowerCase()}${rest ? '/' + rest : ''}`;
+    }
+  }
+  return trimmed;
 }
 import {parseTaskPlanProgress, toggleTaskPlanLine, appendSteeringTask} from './src/eval/engagement-metrics.mjs';
 import { serveMcpIcon } from './src/infra/mcp-icon.mjs';
@@ -168,6 +196,38 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
     if(fleetSloCache.data?.funnel?.verified)return fleetSloCache.data;
     const allowFunnel=/^https:\/\/[^/]+\.ts\.net\b/i.test(pubUrl);
     return {...fleetSloCache.data,funnel:{allowFunnel,state:allowFunnel?'AllowFunnel ON':(pubUrl?'configured':'offline')}};
+  };
+  const listFsRoots = async () => {
+    const candidates = process.platform !== 'win32'
+      ? [
+          { label: 'Thư mục mặc định', path: '/workspace' },
+          { label: 'Ổ C', path: '/mnt/c' },
+          { label: 'Ổ D', path: '/mnt/d' },
+          { label: 'Ổ E', path: '/mnt/e' },
+          { label: 'Ổ F', path: '/mnt/f' }
+        ]
+      : [
+          { label: 'Ổ C', path: 'C:\\' },
+          { label: 'Ổ D', path: 'D:\\' },
+          { label: 'Ổ E', path: 'E:\\' },
+          { label: 'Ổ F', path: 'F:\\' },
+          ...(bridge.root ? [{ label: 'Thư mục mặc định', path: path.resolve(bridge.root) }] : [])
+        ];
+    const roots = [];
+    const seen = new Set();
+    for (const c of candidates) {
+      if (!c.path) continue;
+      const key = process.platform === 'win32' ? path.resolve(c.path).toLowerCase() : path.resolve(c.path);
+      if (seen.has(key)) continue;
+      try {
+        const st = await fsStat(c.path);
+        if (st.isDirectory()) {
+          seen.add(key);
+          roots.push({ label: c.label, path: c.path, windowsPath: toWindowsPath(c.path) });
+        }
+      } catch {}
+    }
+    return roots;
   };
   const status=()=>({url:getUrl(),status:'online',name:bridge.name,root:bridge.root,workspaces:bridge.workspaces??{},activeWorkspace:bridge.activeWorkspace??'custom',activeWorkspaces:bridge.activeWorkspaces??[bridge.activeWorkspace??'custom'],systemWorkspaces:bridge.systemWorkspaces??['mcp','dsh'],dsh:bridge.dshStatus??{status:'unconfigured',error:null},approvalPolicy:bridge.approvalPolicy??'manual',port:bridge.port??null,guiPort:server.address()?.port??null,tunnel:{url:getUrl(),status:getUrl()?'configured':'offline'},fleetSlo:getFleetSlo(),secret:bridge.secret,followUps:bridge.getFollowUps?.()??[],followUpSettings:bridge.followUpSettings??{intervalMs:300000,policy:'advisory'}});
   const server=http.createServer(async(req,res)=>{
@@ -384,9 +444,11 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
       if(req.method==='GET'&&route==='/api/bookmarklet'){
         try{
           const bookmarkletPath=path.join(fileURLToPath(new URL('.',import.meta.url)),'gemini_autopilot.bookmarklet.txt');
+          if(!existsSync(bookmarkletPath))return send(200,{ok:false,bookmarklet:'',reason:'unavailable'});
           const code=await readFile(bookmarkletPath,'utf8');
-          return send(200,{bookmarklet:code.trim()});
-        }catch{
+          return send(200,{ok:true,bookmarklet:code.trim()});
+        }catch(err){
+          if(err?.code==='ENOENT'||err?.code==='ENOTDIR')return send(200,{ok:false,bookmarklet:'',reason:'unavailable'});
           return send(500,{error:'Bookmarklet not available'});
         }
       }
@@ -865,6 +927,54 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
           return send(200,{ok:true,...out});
         }
       }
+      if(req.method==='GET'&&route==='/api/fs-dirs'){
+        if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});
+        const roots=await listFsRoots();
+        const rawPath=(url.searchParams.get('path')||'').trim();
+        const normalized=rawPath?normalizeInputPath(rawPath):'';
+        if(!normalized){
+          return send(200,{ok:true,platform:process.platform,roots,currentPath:'',currentWindowsPath:'',parentPath:'',dirs:[]});
+        }
+        if(!path.isAbsolute(normalized)){
+          return send(400,{error:'Thư mục không tồn tại hoặc không thể truy cập'});
+        }
+        const target=path.resolve(normalized);
+        let dirEntries;
+        try{
+          const st=await fsStat(target);
+          if(!st.isDirectory())return send(400,{error:'Thư mục không tồn tại hoặc không thể truy cập'});
+          dirEntries=await readdir(target,{withFileTypes:true});
+        }catch{
+          return send(400,{error:'Thư mục không tồn tại hoặc không thể truy cập'});
+        }
+        const dirs=[];
+        for(const entry of dirEntries){
+          if(FS_NOISE_DIRS.has(entry.name.toLowerCase()))continue;
+          const fullPath=path.join(target,entry.name);
+          let isDir=entry.isDirectory();
+          if(!isDir&&!entry.isFile()&&!entry.isSymbolicLink()){
+            try{isDir=(await fsStat(fullPath)).isDirectory();}catch{continue;}
+          }
+          if(!isDir)continue;
+          dirs.push({name:entry.name,path:fullPath,windowsPath:toWindowsPath(fullPath)});
+        }
+        dirs.sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}));
+        const cappedDirs=dirs.slice(0,300);
+        const normKey=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
+        const targetKey=normKey(target);
+        const isRoot=roots.some(r=>normKey(r.path)===targetKey);
+        const rawParent=path.dirname(target);
+        const parentPath=(isRoot||normKey(rawParent)===targetKey)?'':rawParent;
+        return send(200,{
+          ok:true,
+          platform:process.platform,
+          roots,
+          currentPath:target,
+          currentWindowsPath:toWindowsPath(target),
+          parentPath,
+          dirs:cappedDirs
+        });
+      }
       if(req.method==='POST'&&route==='/api/browse-folder'){
         if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});
         if(process.env.TEST_BROWSE_FOLDER_OVERRIDE)return send(200,{path:process.env.TEST_BROWSE_FOLDER_OVERRIDE});
@@ -1134,6 +1244,29 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
         if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});
         let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>65536)throw Error('Request too large');}
         const settings=JSON.parse(raw);
+        if(process.platform!=='win32'){
+          const maybeMapWinMount=async(val)=>{
+            if(typeof val!=='string')return val;
+            const trimmed=val.trim().replace(/^["']+|["']+$/g,'').trim();
+            if(!/^[a-zA-Z]:[\\/]/.test(trimmed)&&!/^[a-zA-Z]:$/.test(trimmed))return val;
+            const mapped=normalizeInputPath(trimmed);
+            try{
+              const st=await fsStat(mapped);
+              if(st.isDirectory())return mapped;
+            }catch{}
+            return val;
+          };
+          if(typeof settings.root==='string'){
+            settings.root=await maybeMapWinMount(settings.root);
+          }
+          if(settings.workspaces&&typeof settings.workspaces==='object'&&!Array.isArray(settings.workspaces)){
+            const normalizedWorkspaces={};
+            for(const [k,v] of Object.entries(settings.workspaces)){
+              normalizedWorkspaces[k]=await maybeMapWinMount(v);
+            }
+            settings.workspaces=normalizedWorkspaces;
+          }
+        }
         if(settings.approvalPolicy!==undefined&&!['auto','read_auto','manual'].includes(settings.approvalPolicy))throw Error('Invalid approval policy');
         if(settings.followUpPolicy!==undefined&&!['advisory','strict'].includes(settings.followUpPolicy))throw Error('Invalid follow-up policy');
         if(settings.followUpIntervalMs!==undefined&&(!Number.isInteger(settings.followUpIntervalMs)||settings.followUpIntervalMs<1000||settings.followUpIntervalMs>86400000))throw Error('Follow-up interval must be 1000..86400000 ms');
