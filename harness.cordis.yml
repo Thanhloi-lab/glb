@@ -1,0 +1,24 @@
+# Tool-only composition: no provider, agent, session loop, or credential loading.
+# Named workspaces and dsh_exec are provided directly by bridge.mjs, so native
+# headless tools remain available when this optional DSH composition cannot boot.
+# WORKSPACE_ROOT is the selected registry directory; switching rebuilds this harness.
+- name: '@deepseek-ai/dsh-system-prompt'
+- name: '@deepseek-ai/dsh-tools'
+- name: '@deepseek-ai/dsh-shell-env'
+- name: './src/platform/docker-shell.mjs'
+- name: '@deepseek-ai/dsh-jobs-local'
+- name: '@deepseek-ai/dsh-tool-jobs'
+  config:
+    completionDelivery: quiet
+- name: '@deepseek-ai/dsh-tool-bash'
+- name: './workspace-fs.mjs'
+  config:
+    cwd: !!js process.env.WORKSPACE_ROOT
+- name: '@deepseek-ai/dsh-tool-fs'
+- name: './harness-discovery.mjs'
+- name: './src/ide/search-subprocess.mjs'
+- name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false
+- name: './src/security/owner-gate.mjs'
+- name: './perf-tool.mjs'

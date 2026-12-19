@@ -1,0 +1,1564 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gemini Local Bridge (GLB) HQ — Multi-Agent &amp; Dual-Node Mesh Control</title><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="alternate icon" type="image/png" href="/icon.png"><link rel="stylesheet" href="/hq-dashboard.css"><style>
+:root{font:15.5px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1e293b;background:#f5f3ff}*{box-sizing:border-box}body{margin:0;padding:0;background:linear-gradient(135deg,#f5f3ff 0%,#eff6ff 52%,#ecfdf5 100%);background-attachment:fixed;color:#1e293b}
+main{max-width:1680px;margin:0 auto;padding:0 clamp(12px,2vw,24px) 24px}
+h1{font-size:clamp(1.02rem,1.6vw,1.25rem);margin:0;letter-spacing:-0.01em;color:#0f172a}
+h2{font-size:0.94rem;margin:0;letter-spacing:0.01em;color:#0f172a}
+h3{font-size:0.86rem;margin:0 0 4px;color:#1e293b}
+p{color:#475569;margin:4px 0;line-height:1.38;font-size:.8rem}
+label{display:block;margin:6px 0 3px;color:#334155;font-size:.78rem;font-weight:600}
+input,select{width:100%;padding:6px 9px;border:1px solid #cbd5e1;border-radius:7px;background:#ffffff;color:#0f172a;font:inherit;font-size:.8rem;min-width:0}
+button,.button{display:inline-block;border:1.5px solid #000;border-radius:7px;background:#fff;color:#000;font:600 .78rem system-ui;padding:6px 11px;cursor:pointer;text-decoration:none;transition:background .12s,color .12s}
+button.secondary,.button.secondary{background:#000;color:#fff;border:1.5px solid #000}
+button:hover,.button:hover{background:#000;color:#fff}
+button.secondary:hover,.button.secondary:hover{background:#fff;color:#000}
+button:disabled{cursor:wait;opacity:.55}
+button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #7c3aed;outline-offset:2px}
+.top-shell{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border-bottom:1px solid #ddd6fe;margin-bottom:10px;box-shadow:0 4px 14px rgba(109,40,217,.06)}
+.top-shell-inner{max-width:1680px;margin:0 auto;padding:7px clamp(12px,2vw,24px)}
+.top-tier-1{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px solid #e9d5ff}
+.brand-group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand-badge{font-family:monospace;font-size:.82rem;padding:2px 8px;border-radius:999px;background:#f3e8ff;border:1px solid #d8b4fe;color:#6d28d9;font-weight:600}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-weight:700;font-size:.78rem}
+.dot{width:8px;height:8px;border-radius:50%;background:#10b981}
+.offline{background:#fff1f2;border-color:#fecdd3;color:#9f1239}
+.offline .dot{background:#f43f5e}
+.working-pulse{display:inline-block;width:9px;height:9px;margin-left:5px;border-radius:50%;background:#10b981;opacity:.35}
+.working-pulse.active{opacity:1;animation:working-pulse 1s ease-in-out infinite}
+@keyframes working-pulse{50%{box-shadow:0 0 0 6px #10b98133;transform:scale(1.15)}}
+@media(prefers-reduced-motion:reduce){.working-pulse.active{animation:none}}
+.stacked-menubar{display:flex;align-items:stretch;gap:8px;overflow-x:auto;padding-top:6px}
+.tool-stack-group{display:flex;flex-direction:column;justify-content:space-between;background:#faf5ff;border:1px solid #e9d5ff;border-radius:9px;padding:5px 8px;min-width:155px;flex:1}
+.tool-stack-group:nth-child(1){background:#f0fdf4;border-color:#bbf7d0}
+.tool-stack-group:nth-child(2){background:#eff6ff;border-color:#bfdbfe}
+.tool-stack-group:nth-child(3){background:#fffbeb;border-color:#fde68a}
+.tool-stack-group:nth-child(4){background:#faf5ff;border-color:#e9d5ff}
+.tool-stack-group:nth-child(5){background:#fff1f2;border-color:#fecdd3}
+.tool-stack-label{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:.82rem;font-family:monospace;text-transform:uppercase;letter-spacing:.03em;color:#334155;font-weight:700;margin-bottom:4px}
+.tool-stack-buttons{display:flex;gap:5px;flex-wrap:wrap}
+.tool-stack-buttons button{padding:5px 8px;font-size:.82rem;flex:1;white-space:nowrap}
+.tool-stack-buttons button.active-drawer{box-shadow:0 0 0 2px #10b981}
+.stacked-drawers{display:grid;gap:10px;margin:8px 0}
+.drawer-panel{display:none;background:#ffffff;border:1.5px solid #c4b5fd;border-radius:12px;padding:12px 14px;box-shadow:0 6px 18px rgba(109,40,217,.07)}
+.drawer-panel.open{display:block}
+.drawer-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:6px;margin-bottom:8px;border-bottom:1px solid #e9d5ff}
+.workspace-grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:8px 0}
+@media(max-width:1180px){.workspace-grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.workspace-grid-4{grid-template-columns:1fr}}
+.ws-dir-card{background:linear-gradient(180deg,#ffffff 0%,#f5f3ff 100%);border:1.5px solid #c4b5fd;border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:6px;min-width:0;transition:background .15s,border-color .15s}
+.ws-dir-card.active-target{background:linear-gradient(180deg,#ffffff 0%,#ecfdf5 100%);border-color:#34d399}
+.ws-dir-card.locked{background:#e2e8f0;border:1.5px dashed #64748b;color:#334155;box-shadow:none}
+.ws-dir-card.locked label,.ws-dir-card.locked span{color:#334155}
+.ws-dir-card.locked input.workspace-name,.ws-dir-card.locked input.workspace-path{background:#cbd5e1;color:#475569;border-color:#94a3b8;cursor:not-allowed}
+.ws-lock-badge{display:inline-block;padding:1px 6px;border-radius:999px;font-size:.82rem;font-family:monospace;font-weight:700;border:1px solid #a7f3d0;background:#d1fae5;color:#065f46}
+.ws-dir-card.locked .ws-lock-badge{background:#cbd5e1;color:#334155;border-color:#94a3b8}
+.priority-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:start}
+.priority-col-left{grid-column:span 5;display:flex;flex-direction:column;gap:12px}
+.priority-col-right{grid-column:span 7;display:flex;flex-direction:column;gap:12px}
+@media(max-width:1180px){.priority-col-left,.priority-col-right{grid-column:span 12}}
+.card{background:rgba(255,255,255,.95);border:1px solid #dbeafe;border-radius:12px;padding:12px 14px;min-width:0;box-shadow:0 3px 10px rgba(15,23,42,.04)}
+.card-priority{border-top:3px solid #34d399;border-color:#bbf7d0;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 44px)}
+.card-priority-server{border-top:3px solid #60a5fa;border-color:#bfdbfe;background:linear-gradient(180deg,#eff6ff 0%,#ffffff 44px)}
+.card-priority-activity{border-top:3px solid #a78bfa;border-color:#ddd6fe;background:linear-gradient(180deg,#f5f3ff 0%,#ffffff 44px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;margin:8px 0}
+.kpi-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px}
+.kpi-title{font-size:.82rem;font-family:monospace;text-transform:uppercase;color:#475569;font-weight:600}
+.kpi-val{font-size:.9rem;font-weight:700;font-family:monospace;color:#0f172a;margin-top:2px;overflow-wrap:anywhere}
+#workspace-root{overflow-wrap:anywhere;font-family:monospace;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:7px;padding:6px 10px;color:#065f46;font-weight:600;font-size:.78rem;margin:6px 0}
+#feed{height:225px;overflow:auto;list-style:none;margin:6px 0 0;padding:0}
+#feed li{border-bottom:1px solid #e2e8f0;padding:6px 0;overflow-wrap:anywhere;font-size:.78rem;color:#1e293b}
+.meta{color:#64748b;font-size:.74rem;font-family:monospace}
+.error{color:#e11d48;font-weight:600}
+#message,#reload-status{min-height:1.2em;font-size:.78rem;color:#0f172a}
+#plan,#memory-brief{white-space:pre-wrap;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:8px 10px;color:#0f172a;max-height:170px;overflow:auto;font-family:monospace;font-size:.75rem;margin:6px 0 0}
+.code-box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:6px 9px;font-family:monospace;word-break:break-all;color:#334155;margin:4px 0;font-size:.75rem}
+#live-feed{max-height:185px;overflow:auto;overflow-wrap:anywhere;padding-left:18px;margin:6px 0 0}
+#live-feed li{padding:5px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.78rem;color:#1e293b}
+#follow-ups{display:grid;gap:6px;margin-top:6px}
+.follow-up{padding:8px 10px;margin:2px 0;border:1px solid #c4b5fd;border-radius:8px;background:#faf5ff;overflow-wrap:anywhere}
+.follow-up.overdue{border-color:#fda4af;background:#fff1f2}
+#activity-status{min-height:1.2em;font-size:.78rem;font-weight:600;color:#6d28d9}
+.jobs-list{display:flex;flex-direction:column;gap:5px;margin-top:6px;max-height:125px;overflow:auto}
+.job-row{background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.75rem;font-family:monospace;color:#1e293b}
+.pill-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.82rem;font-family:monospace;font-weight:600;border:1px solid #c4b5fd;background:#f3e8ff;color:#5b21b6}
+.approval-banner{background:#fefce8;border:2px solid #facc15;border-radius:10px;padding:10px 14px;margin:0 0 10px;box-shadow:0 6px 16px rgba(234,179,8,.15)}
+.approval-card{background:#ffffff;border:1px solid #fde047;border-radius:8px;padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ws-cards-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}
+@media(max-width:1320px) and (min-width:1181px){.ws-cards-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){.ws-cards-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ws-mini-card{background:linear-gradient(180deg,#ffffff 0%,#f5f3ff 100%);border:1px solid #c4b5fd;border-radius:8px;padding:7px 8px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;min-width:0;max-width:100%;overflow:hidden}
+.ws-mini-card.active-ws{background:linear-gradient(180deg,#ffffff 0%,#ecfdf5 100%);border:1.5px solid #10b981;box-shadow:inset 0 0 0 1px #10b98133}
+.ws-mini-card.locked-ws{background:#e2e8f0;border:1px dashed #94a3b8;color:#64748b}
+.ws-mini-card.locked-ws strong,.ws-mini-card.locked-ws .meta{color:#64748b}
+.ws-mini-card.locked-ws .pill-tag{background:#cbd5e1;border-color:#94a3b8;color:#334155}
+.ws-mini-head{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;width:100%}
+.ws-mini-title{display:block;width:100%;min-width:0;font-size:.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a}
+.ws-mini-card .pill-tag{display:inline-flex;align-items:center;max-width:100%;padding:1px 6px;font-size:.72rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ws-mini-card .ws-mini-path{width:100%;min-width:0;font-size:.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-mini-card button{width:100%;max-width:100%;padding:4px 6px;font-size:.72rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slo-kill-btn{background:#fff;color:#000;border:1.5px solid #000;border-radius:999px;padding:2px 10px;font:700 .76rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.35;white-space:nowrap;cursor:pointer;font-variant-numeric:tabular-nums}
+.slo-kill-btn:hover{background:#000;color:#fff;border-color:#f87171}
+.plan-progress-track{height:6px;background:#e2e8f0;border:1px solid #cbd5e1;border-radius:999px;overflow:hidden;margin:4px 0}
+.plan-progress-fill{height:100%;background:linear-gradient(90deg,#34d399,#60a5fa);width:0%;transition:width .25s ease}
+.interactive-plan-list{display:flex;flex-direction:column;gap:4px;max-height:110px;overflow:auto;margin:5px 0;padding:5px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px}
+.plan-check-row{display:flex;align-items:flex-start;gap:6px;font-size:.75rem;font-family:monospace;padding:3px 5px;border-radius:5px;cursor:pointer;margin:0;color:#1e293b}
+.plan-check-row:hover{background:#ede9fe}
+.plan-check-row input[type="checkbox"]{width:14px;height:14px;margin-top:2px;cursor:pointer;flex-shrink:0}
+.plan-check-row.done span{text-decoration:line-through;color:#94a3b8}
+.turn-segments{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:5px 0}
+.turn-seg{height:8px;border-radius:999px;background:#e2e8f0;border:1px solid #cbd5e1;transition:background .2s}
+.turn-seg.used{background:#93c5fd;border-color:#3b82f6}
+.turn-seg.warn{background:#fde047;border-color:#eab308}
+.turn-seg.limit{background:#fda4af;border-color:#f43f5e}
+.subpanel-pastel{background:#f8fafc;border:1px solid #dbeafe;border-radius:9px;padding:8px 10px;margin-top:8px}
+@media(max-width:680px){.top-shell{position:static}.stacked-menubar{flex-direction:column;overflow-x:visible}.tool-stack-group{min-width:0;width:100%}.tool-stack-buttons{flex-direction:column}.tool-stack-buttons button{width:100%;white-space:normal;text-align:center}button,.button{min-height:44px!important;min-width:44px;padding:8px 12px!important;font-size:12px!important;display:inline-flex;align-items:center;justify-content:center}}
+</style></head><body><!-- Legacy test selector: Gemini MCP dashboard -->
+<div class="top-shell">
+  <div class="top-shell-inner hq-unified-bar">
+    <!-- Brand + Live Status Dot -->
+    <div class="hq-bar-brand">
+      <img src="/icon.svg" alt="Local MCP PC Icon" width="24" height="24" style="border-radius:6px;flex-shrink:0;box-shadow:0 1px 4px rgba(15,23,42,.18)">
+      <h1 class="hq-bar-title">Gemini Local Bridge (GLB) HQ</h1>
+      <div id="status" class="status hq-status-dot" title="MCP Bridge Connection Status"><span class="dot"></span><span class="hq-status-label">Live</span></div>
+      <span id="hq-live-toast" class="hq-toast-pill" role="status" aria-live="polite" title="Latest HQ status event"></span>
+    </div>
+
+    <!-- Aggregated HQ View Switcher (Icon-Only + Tooltip) -->
+    <div id="hq-top-views" class="hq-icon-group" role="tablist" aria-label="Headquarter dashboard views"></div>
+
+    <span class="hq-bar-sep" aria-hidden="true"></span>
+
+    <!-- Aggregated Server & Workspace Drawers (Icon-Only + Tooltip) -->
+    <nav class="stacked-menubar" aria-label="Server and workspace tools">
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-directories" data-tip="Working Directories" title="Working Directories (Project Registry)" aria-label="Working Directories">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span id="stack-ws-count" class="hq-sr-only"></span>
+      </button>
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-settings" data-tip="Server Settings &amp; Policy" title="Server Settings &amp; Policy" aria-label="Server Settings">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span id="stack-policy-badge" class="hq-sr-only">auto</span>
+      </button>
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-credentials" data-tip="Credentials &amp; Tunnel" title="Credentials, Auth Key &amp; MCP URL" aria-label="Credentials and Tunnel">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </button>
+      <button type="button" class="hq-icon-btn secondary" id="btn-open-mobile-gallery" data-tip="Mobile Review Gallery" title="Open Signed Mobile Gallery (Image, Video, Docs &amp; 3D Reviews)" aria-label="Open Mobile Review Gallery" onclick="fetch('/api/mobile-gallery-url').then(r=>r.json()).then(d=>{if(d&&d.url)window.open(d.url,'_blank','noopener');})">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+      </button>
+      <button type="button" id="copy-mcp-url-top" class="hq-icon-btn secondary" data-tip="Copy Complete MCP URL" title="Copy Complete MCP URL for Gemini Web Connectors" aria-label="Copy Complete MCP URL">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      </button>
+      <input id="header-mcp-url" readonly class="hq-sr-only" placeholder="Connecting to tunnel…" aria-label="Live Complete MCP URL for Gemini Web">
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-connector" data-tip="Connector Guide" title="Gemini Web Connector Setup Guide" aria-label="Connector Guide">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+      </button>
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-memory" data-tip="Memory &amp; Brief" title="Project Memory &amp; Handoff Brief" aria-label="Memory and Brief">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span id="stack-mem-rev" class="hq-sr-only">Rev 0</span>
+      </button>
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-plan" data-tip="Task Plan" title="Task Plan &amp; Checklist" aria-label="Task Plan">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      </button>
+      <button type="button" class="hq-icon-btn secondary" data-drawer="drawer-budget" data-tip="Tool Budget &amp; Quota" title="Tool Budget &amp; Quota" aria-label="Tool Budget">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      </button>
+      <button type="button" id="toggle-all-drawers" class="hq-icon-btn secondary" data-tip="Expand / Collapse All Drawers" title="Expand or collapse all stacked tool drawers" aria-label="Toggle All Drawers">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </button>
+    </nav>
+
+    <span class="hq-bar-sep" aria-hidden="true"></span>
+
+    <!-- Right: Fleet SLO Hover Popover + System Action Icons -->
+    <div class="hq-icon-group hq-bar-actions">
+      <div class="hq-slo-popover-wrap">
+        <button type="button" class="hq-icon-btn secondary" data-tip="Fleet SLO Telemetry (Hover)" title="Fleet SLO Telemetry: Event Loop, Funnel, Peer &amp; Phones" aria-label="Fleet SLO Telemetry">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </button>
+        <div id="fleet-slo-bar" class="hq-slo-popover" role="region" aria-label="Fleet SLO self-telemetry">
+          <div class="hq-slo-popover-title">FLEET SLO TELEMETRY</div>
+          <span id="slo-pill-loop" class="hq-slo-row">Loop: p50 --ms · p99 --ms · 0 stalls</span>
+          <span id="slo-pill-funnel" class="hq-slo-row">Funnel: checking…</span>
+          <span id="slo-pill-peer" class="hq-slo-row">Peer: probing…</span>
+          <span id="slo-pill-phones" class="hq-slo-row">Phones: S22 -- · Note --</span>
+        </div>
+      </div>
+      <button type="button" id="hq-sync-btn" class="hq-icon-btn secondary" data-tip="Sync HQ Mesh" title="Force immediate dual-node mesh &amp; window refresh" aria-label="Sync HQ Mesh">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </button>
+      <button type="button" id="kill-stalled-btn" class="hq-icon-btn slo-kill-btn" data-tip="Kill Stalled Jobs" title="Terminate hung MCP background jobs/subprocesses and clear event-loop stall counter" aria-label="Kill Stalled Jobs">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+        <span id="kill-stalled-badge" class="hq-micro-badge"></span>
+      </button>
+      <button type="button" id="hot-reload-btn" class="hq-icon-btn" data-tip="Hot Reload (Zero-Drop)" title="Hot-reload workspace memory, XERJ index, DSH harness and tunnel without dropping connections" aria-label="Hot Reload">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </button>
+      <button type="button" id="restart-server" class="hq-icon-btn secondary" data-tip="Restart Server" title="Full process restart of MCP server" aria-label="Restart Server">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- P0: Live In-Dashboard Owner Approval Queue Banner (Audio + Alt+A / Alt+D Hotkeys) -->
+  <section id="live-approval-banner" class="approval-banner" style="display:none;" role="region" aria-label="Pending owner approvals">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div>
+        <span class="pill-tag" style="background:#fef08a;color:#854d0e;border-color:#eab308;">P0 · LIVE OWNER APPROVAL QUEUE</span>
+        <strong id="approval-banner-title" style="margin-left:8px;font-size:.84rem;color:#713f12;">Tool call awaiting approval (Hotkeys: Alt+A Approve · Alt+D Deny)</strong>
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:.76rem;cursor:pointer;">
+        <input type="checkbox" id="approval-sound-toggle" checked style="width:14px;height:14px;"> 🔔 Audio Chime
+      </label>
+    </div>
+    <div id="approval-queue-list" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"></div>
+  </section>
+
+  <!-- HQ COMMAND CENTER: IMMEDIATE LIVE TOPOLOGY MAP, FIXED PROJECT LIST, 1-CLICK VIRTUAL SCREEN & STUDIO GALLERY -->
+  <section id="hq-command-center" class="hq-shell" aria-label="Gemini Local Bridge (GLB) HQ Live Mesh Command Center"></section>
+
+  <!-- Stacked Tool Drawers (Toggled from the Top Horizontal Menu Bar) -->
+  <div class="stacked-drawers" id="stacked-drawers-container">
+    <section id="drawer-directories" class="drawer-panel" aria-labelledby="directories-heading">
+      <div class="drawer-header">
+        <div>
+          <h2 id="directories-heading">Target &amp; Working Directories (4-Column Registry)</h2>
+          <p style="margin:2px 0 0;">Editable project directories use pastel cards; locked system directories (<code>mcp</code>, <code>dsh</code>) are shown in grey until unlocked.</p>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="add-workspace" class="secondary">+ Add Project</button>
+          <button type="button" class="secondary" data-close-drawer="drawer-directories">Close</button>
+        </div>
+      </div>
+      <form id="workspaces">
+        <div id="workspace-table" class="workspace-grid-4"></div>
+        <div id="legacy-workspace-inputs" style="display:none;">
+          <label for="workspace-mcp">mcp</label><input id="workspace-mcp" autocomplete="off">
+          <label for="workspace-dsh">dsh</label><input id="workspace-dsh" autocomplete="off">
+          <label for="workspace-sample">sample</label><input id="workspace-sample" autocomplete="off">
+          <label for="workspace-custom">custom</label><input id="workspace-custom" autocomplete="off">
+          <select id="active-workspace"><option value="mcp">mcp</option><option value="dsh">dsh</option><option value="sample">sample</option><option value="custom">custom</option></select>
+        </div>
+        <div class="row">
+          <button type="submit" id="save-workspaces">Save directories</button>
+          <button type="button" id="add-workspace-bottom" class="secondary">+ Add Project</button>
+          <button type="button" id="reset-workspaces" class="secondary">Reset edits</button>
+          <span id="workspace-message" class="meta" style="align-self:center;" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+
+    <section id="drawer-settings" class="drawer-panel">
+      <div class="drawer-header">
+        <h2>Server settings</h2>
+        <button type="button" class="secondary" data-close-drawer="drawer-settings">Close</button>
+      </div>
+      <form id="settings">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;">
+          <div>
+            <label for="name">Server name</label>
+            <input id="name" required maxlength="80">
+          </div>
+          <div>
+            <label for="root">Target directory (WORKSPACE_ROOT)</label>
+            <input id="root" required>
+          </div>
+          <div>
+            <label for="policy">Approval policy</label>
+            <select id="policy"><option value="manual">Manual</option><option value="read_auto">Auto approve reads</option><option value="auto">Auto approve all</option></select>
+          </div>
+          <div>
+            <label for="custom-secret">24/7 Secret Code / Password (64-char hex)</label>
+            <div style="display:flex;gap:8px;"><input id="custom-secret" type="password" style="flex:1" placeholder="Enter custom secret or generate"><button type="button" id="gen-secret" class="secondary">Generate 24/7 Key</button></div>
+          </div>
+        </div>
+        <div class="row">
+          <button type="submit">Save settings (Zero-Drop)</button>
+          <button type="button" id="restart-server-settings" class="secondary" title="Restart MCP server and reload tools">Restart Server</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="drawer-credentials" class="drawer-panel">
+      <div class="drawer-header">
+        <h2>Connection &amp; 24/7 Credentials</h2>
+        <button type="button" class="secondary" data-close-drawer="drawer-credentials">Close</button>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
+        <div>
+          <label for="url">Complete MCP URL (Zero-Auth)</label>
+          <input id="url" readonly>
+          <div class="row"><button type="button" id="copy">Copy Complete URL</button></div>
+        </div>
+        <div>
+          <label for="base-url">Base MCP URL</label>
+          <input id="base-url" readonly>
+          <div class="row"><button type="button" id="copy-base" class="secondary">Copy Base URL</button></div>
+        </div>
+      </div>
+      <label for="secret-display">24/7 Secret Code / Password</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;"><input id="secret-display" type="password" readonly style="flex:1"><button type="button" id="toggle-secret" class="secondary">Show</button><button type="button" id="copy-secret">Copy Secret</button></div>
+      <div class="code-box" style="margin-top:8px;font-family:system-ui;font-size:0.78rem;color:#334155;background:#faf5ff;border-color:#d8b4fe;">💡 <strong>In New Gemini Web Chats:</strong> If Gemini ever states it cannot inspect your directory in a new chat, mention <code>@remote-workspace-bridge</code> or open your Custom Gem so Gemini activates its connected local tools.</div>
+    </section>
+
+    <section id="drawer-connector" class="drawer-panel">
+      <div class="drawer-header">
+        <h2>Cloud connector setup</h2>
+        <button type="button" class="secondary" data-close-drawer="drawer-connector">Close</button>
+      </div>
+      <p>Configure the public connector and authentication method in the cloud client. This dashboard verifies only the local bridge; complete a real cloud task to confirm connector compatibility.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin-top:8px;">
+        <div class="card" style="margin:0;background:#f0fdf4;border-color:#bbf7d0;"><h3>Option 1: Complete URL (Recommended)</h3><p style="font-size:0.78rem;">Paste the <strong>Complete MCP URL</strong> into the Server URL field in Gemini Web. The 24/7 secret code is included directly in the path.</p></div>
+        <div class="card" style="margin:0;background:#eff6ff;border-color:#bfdbfe;"><h3>Option 2: Base URL + Password</h3><p style="font-size:0.78rem;">Set URL to <strong>Base MCP URL</strong> (<code>.../mcp</code>). Under Authentication / Headers, select Bearer Token or API Key and paste the <strong>24/7 Secret Code</strong>.</p></div>
+        <div class="card" style="margin:0;background:#faf5ff;border-color:#e9d5ff;"><h3>Gemini Auto-Pilot Bookmarklet</h3><p style="font-size:0.78rem;">Drag to your bookmarks bar or copy the script to auto-approve and auto-continue long tasks.</p><div class="row"><a id="bookmarklet-drag" class="button" href="#">⚡ Gemini Auto-Pilot</a><button type="button" id="copy-bookmarklet" class="secondary">Copy Bookmarklet</button></div></div>
+      </div>
+    </section>
+
+    <section id="drawer-memory" class="drawer-panel" aria-labelledby="memory-heading">
+      <div class="drawer-header">
+        <h2 id="memory-heading">Project memory &amp; handoff</h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" id="copy-memory">Copy Handoff Brief</button>
+          <button type="button" id="rebaseline-memory-btn" class="secondary" title="Sync drifted files in checkpoint manifest">Sync Drift to Checkpoint</button>
+          <button type="button" class="secondary" data-close-drawer="drawer-memory">Close</button>
+        </div>
+      </div>
+      <p id="memory-status"></p>
+      <div id="drift-chips-row" style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0;"></div>
+      <pre id="memory-brief"></pre>
+    </section>
+
+    <section id="drawer-plan" class="drawer-panel">
+      <div class="drawer-header">
+        <h2>Task plan</h2>
+        <div style="display:flex;gap:6px;">
+          <a class="button secondary" href="/api/plan/export" download>Export plan</a>
+          <button type="button" class="secondary" data-close-drawer="drawer-plan">Close</button>
+        </div>
+      </div>
+      <p id="plan-status"></p>
+      <pre id="plan"></pre>
+    </section>
+
+    <section id="drawer-budget" class="drawer-panel" aria-labelledby="budget-heading">
+      <div class="drawer-header">
+        <h2 id="budget-heading">Cloud tool-call budget</h2>
+        <button type="button" class="secondary" data-close-drawer="drawer-budget">Close</button>
+      </div>
+      <p>Gemini Web limits tool calls per turn and per thread. Each separate file read spends a call, including reads grouped in one turn. Inspect only 3-5 key files together in 1-2 turns, then save the report or apply fixes.</p>
+      <p><strong>CONTEXT BLOAT &amp; STREAMING TIMEOUT WARNING:</strong> Gemini Web can freeze or drop connections around 100k context tokens. Never re-read files or read test suites; immediately use write_file to save Argon_review.md or batch_action to apply fixes. Batch content defaults to 8,000 characters per file and 32,000 total; larger requests are clamped to 16,000 per file and 64,000 total.</p>
+      <pre class="code-box">read_files({paths:["TASK_PLAN.md","src/main.cpp","config/settings.h"],start_line:1,end_line:120})
+read_files({glob:"src/**/*.{cpp,h}",max_files:5,start_line:1,end_line:120})</pre>
+      <p>Use read_files or read_file with paths or glob. Review file labels, errors and truncation before editing. Use batch_action for surgical edits with unique old text, saved snapshots and automatic syntax diagnostics, or to update the plan, write files and run tests in one call. Follow the <strong>2-Call Super-Turn Protocol</strong>: Call 1 combines <code>batch_action({searches, reads, plan})</code>; Call 2 uses <code>batch_action({edits, dsh_exec, checkpoint, follow_up})</code> (1-3 files) or <code>subagent_exec({agent: "antigravity" | "codex", prompt, files})</code> (&gt;3 files), then stops and outputs <code>say the magic word 'proceed'</code>.</p>
+      <p><a href="/api/agent-instructions" target="_blank" rel="noopener" style="color:#4f46e5;font-weight:600;">Inspect current agent instructions</a>. Use Hot Reload to refresh workspace state without dropping active connections.</p>
+    </section>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- PRIMARY PRIORITY VIEWPORT: 1. TARGET PROJECT | 2. SERVER | 3. ACTIVITY  -->
+  <!-- ======================================================================= -->
+  <div class="priority-grid">
+    <!-- Left Column: Priority 1 (Target Project) & Priority 2 (Server Status & Detailed Controls) -->
+    <div class="priority-col-left">
+      <!-- PRIORITY 1: TARGET PROJECT -->
+      <section class="card card-priority" aria-labelledby="priority-project-heading">
+        <header>
+          <div>
+            <span class="pill-tag" style="background:#d1fae5;color:#065f46;border-color:#6ee7b7;">PRIORITY 1 · TARGET PROJECT</span>
+            <h2 id="priority-project-heading" style="margin-top:2px;">Active Target Workspace</h2>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" id="open-dirs-quick" class="secondary active-drawer" data-drawer="drawer-directories">Manage Projects</button>
+          </div>
+        </header>
+
+        <div id="workspace-root">Active directory: loading…</div>
+
+        <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;margin:6px 0;">
+          <div>
+            <label for="quick-workspace-select" style="margin-top:2px;">Instant Target Project Switch (Zero-Restart)</label>
+            <select id="quick-workspace-select"></select>
+          </div>
+          <button type="button" id="quick-workspace-apply">Switch Target</button>
+        </div>
+
+        <!-- P3: Rich Multi-Workspace Switcher Cards (4 Columns, Grey for Locked System Dirs) -->
+        <div id="workspace-switcher-cards" class="ws-cards-grid" aria-label="Workspace overview cards"></div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box" style="background:#f0fdf4;border-color:#bbf7d0;">
+            <div class="kpi-title">Active Key</div>
+            <div class="kpi-val" id="kpi-active-workspace">custom</div>
+          </div>
+          <div class="kpi-box" style="background:#eff6ff;border-color:#bfdbfe;">
+            <div class="kpi-title">DSH Docker Harness</div>
+            <div class="kpi-val" id="kpi-dsh-state">ready</div>
+          </div>
+          <div class="kpi-box" style="background:#faf5ff;border-color:#e9d5ff;">
+            <div class="kpi-title">Memory State</div>
+            <div class="kpi-val" id="kpi-memory-state">Rev 0</div>
+          </div>
+        </div>
+
+        <p id="dsh-status" class="meta" style="margin:4px 0;"></p>
+
+        <!-- Series 5: One-Shot Long Task PDCA Engine & 100-Point Quality Gate HUD -->
+        <div class="subpanel-pastel" style="background:#f0fdf4;border-color:#86efac;margin-top:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:.73rem;font-weight:700;color:#065f46;font-family:monospace;text-transform:uppercase;">PDCA Cycle &amp; 100-Pt Quality Gate</span>
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+              <span id="pdca-mode-badge" class="pill-tag" style="background:#dcfce7;color:#065f46;border-color:#4ade80;">task_mode</span>
+              <span id="pdca-cycle-badge" class="pill-tag">Cycle #1 · PLAN</span>
+              <span id="pdca-score-badge" class="pill-tag" style="background:#fef9c3;color:#854d0e;border-color:#facc15;">Score: --/100</span>
+            </div>
+          </div>
+          <div id="pdca-goal-label" class="meta" style="margin-top:4px;color:#1e293b;font-weight:600;">Active Goal: (none set)</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;">
+            <span id="pdca-wbs-label" class="meta">WBS: 0/0 completed · 0 archived cycles</span>
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="pdca-mode-btn secondary" data-mode="one_shot" style="padding:2px 7px;font-size:.7rem;">One-Shot</button>
+              <button type="button" class="pdca-mode-btn secondary" data-mode="task_mode" style="padding:2px 7px;font-size:.7rem;">Task Mode</button>
+              <button type="button" class="pdca-mode-btn secondary" data-mode="interactive" style="padding:2px 7px;font-size:.7rem;">Interactive</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- P1: Interactive TASK_PLAN.md Checklist & Inline Quick-Steer Input -->
+        <div style="margin-top:8px;border-top:1px solid #d1fae5;padding-top:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:.8rem;color:#0f172a;">Interactive TASK_PLAN.md Checklist <span id="plan-progress-badge" class="pill-tag" style="margin-left:4px;">0%</span></strong>
+            <button type="button" class="secondary" style="padding:3px 8px;font-size:.72rem;" data-drawer="drawer-plan">Raw Markdown</button>
+          </div>
+          <div class="plan-progress-track" aria-hidden="true"><div id="plan-progress-fill" class="plan-progress-fill"></div></div>
+          <div id="interactive-plan-list" class="interactive-plan-list" role="group" aria-label="Interactive task checklist"></div>
+          <form id="quick-steer-form" style="display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px;">
+            <input id="quick-steer-input" placeholder="+ Add steering task to TASK_PLAN.md…" maxlength="300" aria-label="Add steering task to TASK_PLAN.md">
+            <button type="submit" id="quick-steer-add" style="padding:5px 10px;font-size:.76rem;">+ Add Task</button>
+          </form>
+          <pre id="priority-plan-preview" class="code-box" style="max-height:68px;overflow:auto;white-space:pre-wrap;color:#1e293b;margin-top:6px;font-size:.72rem;">Loading task plan…</pre>
+        </div>
+      </section>
+
+      <!-- PRIORITY 2: SERVER STATUS & DETAILED CONTROLS -->
+      <section class="card card-priority-server" aria-labelledby="priority-server-heading">
+        <header>
+          <div>
+            <span class="pill-tag" style="background:#dbeafe;color:#1e40af;border-color:#93c5fd;">PRIORITY 2 · SERVER STATUS &amp; CONTROL</span>
+            <h2 id="priority-server-heading" style="margin-top:2px;">Bridge Runtime &amp; Long-Task Control</h2>
+          </div>
+          <span id="server-name-badge" class="pill-tag">remote-workspace-bridge</span>
+        </header>
+
+        <p id="telemetry" class="meta" style="margin:4px 0;"></p>
+
+        <div class="kpi-grid">
+          <div class="kpi-box" style="background:#eff6ff;border-color:#bfdbfe;">
+            <div class="kpi-title">Uptime</div>
+            <div class="kpi-val" id="kpi-uptime">0m 0s</div>
+          </div>
+          <div class="kpi-box" style="background:#f0fdf4;border-color:#bbf7d0;">
+            <div class="kpi-title">In-Flight / Jobs</div>
+            <div class="kpi-val" id="kpi-inflight">0 / 0</div>
+          </div>
+          <div class="kpi-box" style="background:#faf5ff;border-color:#e9d5ff;">
+            <div class="kpi-title">MCP Sessions</div>
+            <div class="kpi-val" id="kpi-sessions">0</div>
+          </div>
+          <div class="kpi-box" style="background:#fff1f2;border-color:#fecdd3;">
+            <div class="kpi-title">Memory RSS</div>
+            <div class="kpi-val" id="kpi-rss">-- MB</div>
+          </div>
+          <div class="kpi-box" style="background:#ecfeff;border-color:#a5f3fc;">
+            <div class="kpi-title">Loop Lag p99 / Stalls</div>
+            <div class="kpi-val" id="kpi-looplag" style="color:#0f172a;">-- ms</div>
+          </div>
+        </div>
+
+        <!-- P2: Super-Turn Call Meter (1-4) & Context Compaction Health Gauge -->
+        <div class="subpanel-pastel" style="background:#f0f9ff;border-color:#bae6fd;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:.73rem;font-weight:700;color:#0369a1;font-family:monospace;text-transform:uppercase;">Super-Turn Budget (4-Call Pacing) &amp; Context Health</span>
+            <span id="turn-meter-badge" class="pill-tag">0 / 4 calls</span>
+          </div>
+          <div class="turn-segments" id="turn-segments-bar" aria-label="Super-turn 4 call pacing bar">
+            <div class="turn-seg" id="turn-seg-1"></div>
+            <div class="turn-seg" id="turn-seg-2"></div>
+            <div class="turn-seg" id="turn-seg-3"></div>
+            <div class="turn-seg" id="turn-seg-4"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <span id="context-health-label" class="meta">Session Payload: 0 KB (Optimal &lt; 120 KB)</span>
+            <div style="display:flex;gap:5px;">
+              <button type="button" id="copy-handoff-quick" class="secondary" style="padding:3px 8px;font-size:.72rem;">Copy Handoff Brief</button>
+              <button type="button" id="reset-context-btn" class="secondary" style="padding:3px 8px;font-size:.72rem;">Reset Meter</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Zero-Restart Runtime Controls -->
+        <div class="subpanel-pastel" style="background:#faf5ff;border-color:#e9d5ff;">
+          <div style="font-size:.74rem;font-weight:700;color:#6d28d9;margin-bottom:6px;text-transform:uppercase;font-family:monospace;">Live Policy &amp; Long-Task Controls (No Restart Needed)</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;">
+            <div>
+              <label for="quick-approval-policy" style="margin:0 0 2px;">Approval Policy</label>
+              <select id="quick-approval-policy">
+                <option value="auto">Auto approve all</option>
+                <option value="read_auto">Auto approve reads</option>
+                <option value="manual">Manual</option>
+              </select>
+            </div>
+            <div>
+              <label for="quick-followup-policy" style="margin:0 0 2px;">Follow-Up Mode</label>
+              <select id="quick-followup-policy">
+                <option value="advisory">Advisory (Non-blocking)</option>
+                <option value="strict">Strict (Gate on due)</option>
+              </select>
+            </div>
+            <div>
+              <label for="quick-followup-interval" style="margin:0 0 2px;">Report Interval</label>
+              <select id="quick-followup-interval">
+                <option value="300000">5 min</option>
+                <option value="1200000">20 min (Default)</option>
+                <option value="3600000">1 hour</option>
+                <option value="14400000">4 hours</option>
+                <option value="43200000">12 hours</option>
+                <option value="86400000">24 hours</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:6px;">
+            <button type="button" id="apply-live-controls">Apply Live Controls</button>
+            <button type="button" id="nudge-autopilot-btn" class="secondary" title="Remotely nudge active Gemini Web Auto-Pilot tab to submit @Local MCP Proceed">▶ Force Cloud Proceed</button>
+            <button type="button" id="copy-bookmarklet-main" class="secondary" title="Copy latest Gemini Auto-Pilot v6 O(1) bookmarklet from disk">📋 Copy Auto-Pilot v6</button>
+            <button type="button" id="hot-reload-card-btn" class="secondary">⚡ Hot Reload Runtime</button>
+            <button type="button" id="copy-mcp-url-main" class="secondary" style="font-weight:700;" title="Copy Complete MCP URL directly to clipboard">🔗 Copy MCP URL</button>
+            <button type="button" class="secondary" data-drawer="drawer-credentials" title="Open credentials drawer">🔐 Credentials</button>
+          </div>
+          <p id="message" role="status" style="margin:4px 0 0;"></p>
+        </div>
+
+        <!-- Background Jobs & Running Tool Calls Supervisor -->
+        <div style="margin-top:8px;border-top:1px solid #dbeafe;padding-top:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:.78rem;color:#0f172a;">Background Native Jobs &amp; In-Flight Workers</strong>
+            <span id="jobs-summary-badge" class="pill-tag">0 running</span>
+          </div>
+          <div id="native-jobs-list" class="jobs-list"></div>
+        </div>
+
+        <!-- P7: Direct Local Subagent Quick-Launcher (Antigravity & Codex) -->
+        <div style="margin-top:8px;border-top:1px solid #dbeafe;padding-top:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:.78rem;color:#0f172a;">P7 · Local Subagent Quick-Launcher (Zero Cloud Quota)</strong>
+            <span class="pill-tag">agy.exe / codex.exe</span>
+          </div>
+          <form id="subagent-launch-form" style="display:grid;grid-template-columns:145px 1fr auto;gap:6px;margin-top:5px;">
+            <select id="subagent-select" aria-label="Select local subagent">
+              <option value="antigravity">Antigravity (3.8-flash)</option>
+              <option value="codex">Codex (gpt-6.1-sol)</option>
+            </select>
+            <input id="subagent-prompt-input" placeholder="Delegate local coding/audit task to subagent…" maxlength="2000" aria-label="Subagent task prompt">
+            <button type="submit" id="subagent-launch-btn" style="padding:5px 10px;font-size:.76rem;">🚀 Dispatch</button>
+          </form>
+        </div>
+
+        <!-- P4: Snapshot Time-Machine & Visual Diff Inspector -->
+        <div style="margin-top:8px;border-top:1px solid #dbeafe;padding-top:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:.78rem;color:#0f172a;">P4 · Snapshot Time-Machine (Auto-Saved Pre-Edit Backups)</strong>
+            <button type="button" id="refresh-snapshots-btn" class="secondary" style="padding:3px 8px;font-size:.72rem;">Refresh Snapshots</button>
+          </div>
+          <div id="snapshots-list" class="jobs-list" style="max-height:110px;"></div>
+          <pre id="snapshot-diff-view" class="code-box" style="display:none;max-height:140px;overflow:auto;white-space:pre-wrap;margin-top:5px;font-size:.72rem;"></pre>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column: Priority 3 (Cloud Agent Activity: Live SSE Stream + Audit Log) -->
+    <div class="priority-col-right">
+      <!-- PRIORITY 3A: LIVE CLOUD AGENT TASK ACTIVITY (SSE) -->
+      <section class="card card-priority-activity" aria-labelledby="live-heading">
+        <header>
+          <div>
+            <span class="pill-tag" style="background:#f3e8ff;color:#6d28d9;border-color:#d8b4fe;">PRIORITY 3 · CLOUD AGENT LIVE ACTIVITY</span>
+            <h2 id="live-heading" style="margin-top:2px;">Live Task Stream &amp; Reverse-Contact Contracts</h2>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" id="reconnect-activity" class="secondary">Reconnect activity</button>
+          </div>
+        </header>
+        <p id="follow-up-policy" class="meta"></p>
+        <p id="activity-status" role="status" aria-live="polite" aria-atomic="true">Connecting to live activity</p>
+        <div id="follow-ups" aria-label="Follow-up contracts"></div>
+        <ol id="live-feed" aria-label="Live activity history"></ol>
+      </section>
+
+      <!-- PRIORITY 3B: GEMINI AUDIT & MEDIA FEED -->
+      <section class="card" style="border-top:3px solid #f472b6;border-color:#fbcfe8;background:linear-gradient(180deg,#fdf2f8 0%,#ffffff 44px);">
+        <header>
+          <div>
+            <h2>Gemini Tool Admissions &amp; Completions <span id="working-pulse" class="working-pulse" role="status" aria-label="Idle" title="Idle"></span></h2>
+            <p style="margin:1px 0 0;font-size:.76rem;">Durable audit trail (<code>.agents/remote-audit.jsonl</code>) with inline artifact preview</p>
+          </div>
+          <a class="button secondary" href="/api/export" download>Export logs</a>
+        </header>
+        <!-- P6: Smart Activity & Audit Stream Filter Bar -->
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;padding-bottom:6px;border-bottom:1px solid #fce7f3;">
+          <div style="display:flex;gap:4px;flex-wrap:wrap;" role="group" aria-label="Filter audit entries">
+            <button type="button" class="audit-filter-btn" data-filter="all" style="padding:3px 8px;font-size:.72rem;">All</button>
+            <button type="button" class="secondary audit-filter-btn" data-filter="mutation" style="padding:3px 8px;font-size:.72rem;">Mutations</button>
+            <button type="button" class="secondary audit-filter-btn" data-filter="exec" style="padding:3px 8px;font-size:.72rem;">Exec &amp; Subagents</button>
+            <button type="button" class="secondary audit-filter-btn" data-filter="error" style="padding:3px 8px;font-size:.72rem;">Errors</button>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;" role="group" aria-label="Collapse or reveal audit media previews">
+            <button type="button" id="collapse-all-feed-media" style="background:#000000;color:#ffffff;border:1.5px solid #0f172a;border-radius:7px;padding:4px 9px;min-height:36px;font-size:.74rem;font-weight:700;cursor:pointer;">▾ Collapse Previews</button>
+            <button type="button" id="reveal-all-feed-media" style="background:#ffffff;color:#000000;border:1.5px solid #0f172a;border-radius:7px;padding:4px 9px;min-height:36px;font-size:.74rem;font-weight:700;cursor:pointer;">▸ Reveal Previews</button>
+          </div>
+          <input id="audit-search-input" placeholder="Filter by tool, file, or text…" style="flex:1;min-width:140px;padding:4px 8px;font-size:.76rem;" aria-label="Search audit entries">
+        </div>
+        <ol id="feed" aria-live="polite"></ol>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+const $=id=>document.getElementById(id);let offset=0;const activeCalls=new Set();
+function updateWorking(){
+  const pulse=$("working-pulse");
+  pulse.classList.toggle("active",activeCalls.size>0);
+  pulse.setAttribute("aria-label",activeCalls.size?"Working: "+activeCalls.size+" tool(s) in progress":"Idle");
+  pulse.title=activeCalls.size?activeCalls.size+" tool(s) in progress":"Idle";
+}
+const status=$('status');let currentSecret='';let workspaceDirty=false,seenRoot=null,refreshing=false;const workspaceNames=['mcp','dsh','sample','custom'];
+let activitySource=null,activityCursor=0,activityStreamId='',activityRetry;
+const dismissedFollowUps=new Set();
+const feedMediaCollapsed=new Set();
+let defaultFeedMediaCollapsed=false;
+function styleFeedMediaToggleBtn(btn,collapsed){
+  btn.textContent=collapsed?'▸ Reveal Preview':'▾ Hide Preview';
+  btn.setAttribute('aria-expanded',collapsed?'false':'true');
+  btn.style.background=collapsed?'#ffffff':'#000000';
+  btn.style.color=collapsed?'#000000':'#ffffff';
+}
+function syncFeedScrollClip(){
+  const feed=$('feed');if(!feed)return;
+  const fr=feed.getBoundingClientRect();
+  for(const b of feed.querySelectorAll('button')){
+    const br=b.getBoundingClientRect();
+    b.style.visibility=(br.bottom<=fr.top+2||br.top>=fr.bottom-2)?'hidden':'';
+  }
+}
+if($('feed'))$('feed').addEventListener('scroll',syncFeedScrollClip,{passive:true});
+function setAllFeedMediaCollapsed(collapsed){
+  defaultFeedMediaCollapsed=!!collapsed;
+  document.querySelectorAll('#feed .feed-media-collapsible').forEach(box=>{
+    const key=box.dataset.mediaKey||'';
+    if(key){if(collapsed)feedMediaCollapsed.add(key);else feedMediaCollapsed.delete(key);}
+    const body=box.querySelector('.feed-media-body');
+    const btn=box.querySelector('.feed-media-toggle');
+    if(body)body.style.display=collapsed?'none':'block';
+    if(btn)styleFeedMediaToggleBtn(btn,collapsed);
+  });
+}
+$('collapse-all-feed-media')?.addEventListener('click',()=>setAllFeedMediaCollapsed(true));
+$('reveal-all-feed-media')?.addEventListener('click',()=>setAllFeedMediaCollapsed(false));
+
+// Stacked Top Menu Bar Drawer Controller
+function toggleDrawer(drawerId,forceOpen){
+  const panel=$(drawerId);if(!panel)return;
+  const willOpen=forceOpen!==undefined?forceOpen:!panel.classList.contains('open');
+  panel.classList.toggle('open',willOpen);
+  document.querySelectorAll('[data-drawer="'+drawerId+'"]').forEach(btn=>btn.classList.toggle('active-drawer',willOpen));
+  document.body.classList.toggle('hq-has-open-drawer',Boolean(document.querySelector('.drawer-panel.open')));
+  if(willOpen&&forceOpen===undefined){
+    requestAnimationFrame(()=>{
+      const rect=panel.getBoundingClientRect();
+      if(rect.top<54||rect.top>window.innerHeight*0.6){
+        panel.scrollIntoView({behavior:'smooth',block:'start'});
+      }
+    });
+  }
+}
+document.querySelectorAll('[data-drawer]').forEach(btn=>{
+  btn.addEventListener('click',()=>toggleDrawer(btn.getAttribute('data-drawer')));
+});
+document.querySelectorAll('[data-close-drawer]').forEach(btn=>{
+  btn.addEventListener('click',()=>toggleDrawer(btn.getAttribute('data-close-drawer'),false));
+});
+let allDrawersExpanded=false;
+if($('toggle-all-drawers'))$('toggle-all-drawers').addEventListener('click',()=>{
+  allDrawersExpanded=!allDrawersExpanded;
+  document.querySelectorAll('.drawer-panel').forEach(p=>toggleDrawer(p.id,allDrawersExpanded));
+  $('toggle-all-drawers').textContent=allDrawersExpanded?'🗂️ Collapse All':'🗂️ Stack All';
+});
+
+function formatUptime(ms){
+  if(!Number.isFinite(ms)||ms<0)return '0m 0s';
+  const totalSec=Math.floor(ms/1000),hrs=Math.floor(totalSec/3600),mins=Math.floor((totalSec%3600)/60),secs=totalSec%60;
+  return hrs>0?`${hrs}h ${mins}m ${secs}s`:`${mins}m ${secs}s`;
+}
+
+function renderNativeJobs(telemetry){
+  const list=$('native-jobs-list');if(!list)return;
+  const runningCalls=telemetry?.runningCalls??[];
+  const jobs=telemetry?.nativeJobs??[];
+  const runningJobsCount=jobs.filter(j=>j.status==='running').length+runningCalls.length;
+  if($('jobs-summary-badge'))$('jobs-summary-badge').textContent=`${runningJobsCount} active`;
+  const rows=[];
+  for(const call of runningCalls){
+    const row=document.createElement('div');row.className='job-row';
+    const info=document.createElement('span');info.textContent=`[IN-FLIGHT TOOL] ${call.tool} (${call.workspace??'custom'}) · started ${new Date(call.time).toLocaleTimeString()}`;
+    row.append(info);rows.push(row);
+  }
+  for(const job of jobs.slice(0,8)){
+    const row=document.createElement('div');row.className='job-row';
+    const info=document.createElement('span');
+    info.textContent=`[JOB ${job.jobId.slice(0,8)}] ${job.workspace??'custom'} · ${job.status}${job.autoBackgrounded?' (auto-bg)':''}`;
+    row.append(info);
+    if(job.status==='running'){
+      const cancelBtn=document.createElement('button');cancelBtn.type='button';cancelBtn.className='secondary';
+      cancelBtn.style.cssText='padding:4px 10px;font-size:.78rem;';cancelBtn.textContent='Cancel Job';
+      cancelBtn.addEventListener('click',async()=>{
+        cancelBtn.disabled=true;cancelBtn.textContent='Cancelling…';
+        try{
+          const res=await fetch('/api/jobs/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId:job.jobId})});
+          if(!res.ok){const d=await res.json().catch(()=>({}));throw Error(d.error||'Cancel failed');}
+          $('message').textContent=`Cancelled native job ${job.jobId.slice(0,8)}`;
+          await refresh();
+        }catch(e){$('message').textContent=e.message;}
+      });
+      row.append(cancelBtn);
+    }
+    rows.push(row);
+  }
+  if(!rows.length){
+    const empty=document.createElement('div');empty.className='meta';empty.textContent='No active background jobs or in-flight calls.';
+    rows.push(empty);
+  }
+  list.replaceChildren(...rows);
+}
+
+function renderFollowUps(items=[]){
+  const visible=items.filter(item=>!dismissedFollowUps.has(item.id));
+  const cards=visible.map(item=>{
+    const card=document.createElement('article');card.className='follow-up '+item.status;
+    const headerRow=document.createElement('div');headerRow.style.cssText='display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:8px;';
+    const title=document.createElement('strong');title.textContent=`${item.workspace??'custom'}: ${item.status}`;
+    const btnGroup=document.createElement('div');btnGroup.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
+    const copyPromptBtn=document.createElement('button');copyPromptBtn.type='button';
+    copyPromptBtn.style.cssText='min-height:38px;padding:6px 12px;font-size:.8rem;';
+    copyPromptBtn.textContent='📋 Copy Recovery Prompt';
+    copyPromptBtn.addEventListener('click',async()=>{
+      const nextStepText=item.nextStep||'Continue the active task plan';
+      const prompt=`@Local MCP Call task_follow_up({ followUpId: "${item.id}", status: "progress", summary: "Resuming workspace (${item.workspace??'custom'})", nextStep: ${JSON.stringify(nextStepText)} }) and proceed.`;
+      await navigator.clipboard.writeText(prompt);
+      copyPromptBtn.textContent='✓ Copied!';
+      $('activity-status').textContent='Copied follow-up recovery prompt to clipboard';
+      setTimeout(()=>{copyPromptBtn.textContent='📋 Copy Recovery Prompt';},1500);
+    });
+    const dismissBtn=document.createElement('button');dismissBtn.type='button';dismissBtn.className='secondary';
+    dismissBtn.style.cssText='min-height:38px;padding:6px 14px;';
+    dismissBtn.textContent='Dismiss';
+    dismissBtn.addEventListener('click',async()=>{
+      dismissBtn.disabled=true;dismissBtn.textContent='Dismissing…';
+      try{
+        const response=await fetch('/api/follow-ups/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id}),signal:AbortSignal.timeout(10000)});
+        if(!response.ok){const data=await response.json();throw Error(data.error||'Unable to dismiss reminder');}
+        dismissedFollowUps.add(item.id);renderFollowUps(items);
+        $('activity-status').textContent='Progress reminder dismissed';
+      }catch(error){$('activity-status').textContent=error.message;}
+      finally{dismissBtn.disabled=false;dismissBtn.textContent='Dismiss';}
+    });
+    btnGroup.append(copyPromptBtn,dismissBtn);
+    headerRow.append(title,btnGroup);
+    const summary=document.createElement('p');summary.textContent=item.summary;
+    const next=document.createElement('p');next.textContent=item.status==='active'||item.status==='overdue'?`Report due ${new Date(item.dueAt).toLocaleTimeString()}. Next: ${item.nextStep}`:item.verification||item.nextStep||'Report submitted';
+    card.append(headerRow,summary,next);return card;
+  });
+  $('follow-ups').replaceChildren(...cards);
+}
+
+function receiveActivity(batch){
+  if(batch.reset){$('live-feed').replaceChildren();activityCursor=0;}
+  activityStreamId=batch.streamId;
+  for(const event of batch.events){
+    if(event.id<=activityCursor)continue;
+    const item=document.createElement('li');const meta=document.createElement('div');meta.className='meta';meta.textContent=`${new Date(event.time).toLocaleTimeString()} | ${event.workspace??'custom'} | ${event.type}`;
+    const detail=document.createElement('div');detail.textContent=[event.tool,event.stream,event.phase==='completion'?(event.ok?'completed':'failed'):'',event.summary,event.error].filter(Boolean).join(' | ')||event.status||'Activity update';
+    if(event.type==='follow_up_due'||event.ok===false&&event.phase==='completion')detail.className='error';
+    item.append(meta,detail);$('live-feed').append(item);
+  }
+  activityCursor=batch.cursor;
+  while($('live-feed').children.length>200)$('live-feed').firstChild.remove();
+  if(batch.events.length)$('live-feed').scrollTop=$('live-feed').scrollHeight;
+  renderFollowUps(batch.followUps);
+  const overdue=batch.followUps.filter(item=>item.status==='overdue').length;
+  $('activity-status').textContent=(batch.reset?'Live activity connected; history resumed from available events':'Live activity connected')+(overdue?'; overdue progress reports: '+overdue:'');
+}
+
+function connectActivity(){
+  clearTimeout(activityRetry);activitySource?.close();
+  $('activity-status').textContent='Connecting to live activity';
+  activitySource=activityCursor||activityStreamId?new EventSource('/api/activity/stream?cursor='+activityCursor+'&streamId='+encodeURIComponent(activityStreamId)):new EventSource('/api/activity/stream');
+  const source=activitySource;
+  source.addEventListener('activity',event=>{if(source!==activitySource)return;try{receiveActivity(JSON.parse(event.data));}catch{$('activity-status').textContent='Unable to read activity; reconnecting';source.close();clearTimeout(activityRetry);activityRetry=setTimeout(connectActivity,1500);}});
+  activitySource.onerror=()=>{$('activity-status').textContent='Activity disconnected; retrying automatically';};
+}
+$('reconnect-activity').addEventListener('click',connectActivity);
+window.addEventListener('pagehide',()=>{clearTimeout(activityRetry);activitySource?.close();});
+window.addEventListener('pageshow',event=>{if(event.persisted){connectActivity();refresh();}});
+
+let currentProjects=[];const systemWorkspaces=['mcp','dsh'];let cachedWsInfo=null;let currentActiveWorkspace='custom';
+function renderWorkspaceRows(){
+  const list=$('workspace-table');if(!list)return;list.replaceChildren();
+  currentProjects.forEach((proj,idx)=>{
+    const isLocked=Boolean(proj.system&&!proj.unlocked);
+    const row=document.createElement('div');
+    row.className='ws-dir-card'+(isLocked?' locked':'')+(!isLocked&&proj.active?' active-target':'');
+    const top=document.createElement('div');top.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;';
+    const checkLabel=document.createElement('label');checkLabel.style.cssText='display:inline-flex;align-items:center;gap:5px;cursor:pointer;margin:0;font-weight:700;font-size:0.76rem;';
+    const cb=document.createElement('input');cb.type='checkbox';cb.className='workspace-active';cb.checked=Boolean(proj.active);cb.style.cssText='width:14px;height:14px;cursor:pointer;';
+    const cbText=document.createElement('span');cbText.textContent=proj.active?'Active':'Inactive';
+    cb.addEventListener('change',()=>{proj.active=cb.checked;cbText.textContent=cb.checked?'Active':'Inactive';workspaceDirty=true;row.classList.toggle('active-target',!isLocked&&cb.checked);});
+    checkLabel.append(cb,cbText);
+    const badge=document.createElement('span');badge.className='ws-lock-badge';
+    badge.textContent=isLocked?'🔒 Locked':(proj.system?'🔓 Unlocked':'✏️ Editable');
+    const actGroup=document.createElement('div');actGroup.style.cssText='display:flex;align-items:center;gap:4px;';
+    actGroup.append(badge);
+    if(proj.system){
+      const unlockBtn=document.createElement('button');unlockBtn.type='button';unlockBtn.className='secondary';unlockBtn.style.cssText='padding:3px 8px;font-size:0.72rem;background:#000;color:#fff;border:1px solid #000;';
+      unlockBtn.textContent=proj.unlocked?'Lock':'Unlock';
+      unlockBtn.addEventListener('click',()=>{proj.unlocked=!proj.unlocked;lastWsCardsSig='';renderWorkspaceRows();if(cachedWsInfo)renderWorkspaceCards(cachedWsInfo);});
+      actGroup.append(unlockBtn);
+    }else{
+      const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='secondary';delBtn.style.cssText='padding:3px 8px;font-size:0.72rem;background:#000;color:#fff;border:1px solid #000;';
+      delBtn.textContent='✕';delBtn.title='Delete project';
+      delBtn.addEventListener('click',()=>{currentProjects.splice(idx,1);workspaceDirty=true;renderWorkspaceRows();});
+      actGroup.append(delBtn);
+    }
+    top.append(checkLabel,actGroup);
+    const nameInput=document.createElement('input');nameInput.className='workspace-name';nameInput.value=proj.name;nameInput.placeholder='Project Name';nameInput.style.cssText='width:100%;padding:5px 8px;font-size:0.8rem;font-weight:700;font-family:monospace;';
+    if(proj.system){nameInput.readOnly=true;nameInput.title='System workspace name cannot be changed';}
+    else{nameInput.addEventListener('input',()=>{proj.name=nameInput.value.trim();workspaceDirty=true;});}
+    const btm=document.createElement('div');btm.style.cssText='display:flex;align-items:center;gap:5px;';
+    const pathInput=document.createElement('input');pathInput.className='workspace-path';pathInput.value=proj.path||'';pathInput.placeholder='C:\\path\\to\\project';pathInput.style.cssText='flex:1;padding:5px 8px;font-size:0.75rem;font-family:monospace;';
+    if(isLocked){pathInput.disabled=true;pathInput.readOnly=true;}
+    pathInput.addEventListener('input',()=>{proj.path=pathInput.value.trim().replace(/^["']+|["']+$/g,'').trim();workspaceDirty=true;});
+    const browseBtn=document.createElement('button');browseBtn.type='button';browseBtn.className='secondary';browseBtn.style.cssText='padding:5px 8px;font-size:0.72rem;background:#000;color:#fff;border:1px solid #000;flex-shrink:0;';
+    browseBtn.textContent='Browse';if(isLocked)browseBtn.disabled=true;
+    browseBtn.addEventListener('click',async()=>{browseBtn.disabled=true;browseBtn.textContent='…';try{const res=await fetch('/api/browse-folder',{method:'POST'});const data=await res.json().catch(()=>({}));if(res.ok&&data.path){pathInput.value=data.path;proj.path=data.path;workspaceDirty=true;}else if(data.error&&$('workspace-message')){$('workspace-message').className='meta error';$('workspace-message').textContent=data.error;}}catch(err){if($('workspace-message')){$('workspace-message').className='meta error';$('workspace-message').textContent=err?.message||'Folder picker failed';}}browseBtn.disabled=false;browseBtn.textContent='Browse';});
+    btm.append(pathInput,browseBtn);row.append(top,nameInput,btm);list.append(row);
+  });
+}
+
+function showWorkspaces(s){
+  const reg=s.workspaces??{};const activeList=s.activeWorkspaces??[s.activeWorkspace??'custom'];const sysList=s.systemWorkspaces??['mcp','dsh'];
+  if(s.activeWorkspace)currentActiveWorkspace=s.activeWorkspace;
+  if(!workspaceDirty){
+    currentProjects=Object.entries(reg).map(([name,p])=>({name,path:p||'',active:activeList.includes(name)||name===s.activeWorkspace,system:sysList.includes(name),unlocked:false}));
+    renderWorkspaceRows();
+    for(const name of workspaceNames){if($('workspace-'+name))$('workspace-'+name).value=reg[name]??'';}
+    if($('active-workspace'))$('active-workspace').value=s.activeWorkspace??'custom';
+  }
+  const quickSelect=$('quick-workspace-select');
+  if(quickSelect&&document.activeElement!==quickSelect){
+    const opts=Object.entries(reg).filter(([,p])=>Boolean(p)).map(([name,p])=>{
+      const o=document.createElement('option');o.value=name;o.textContent=`${name} — ${p}`;return o;
+    });
+    quickSelect.replaceChildren(...opts);
+    if(s.activeWorkspace)quickSelect.value=s.activeWorkspace;
+  }
+  if($('stack-ws-count'))$('stack-ws-count').textContent=`${Object.keys(reg).length} dirs`;
+  if($('kpi-active-workspace'))$('kpi-active-workspace').textContent=s.activeWorkspace??'custom';
+  if($('kpi-dsh-state'))$('kpi-dsh-state').textContent=s.dsh?.status??'unconfigured';
+  $('workspace-root').textContent='Active directory: '+s.root;
+  $('dsh-status').textContent='DSH harness: '+(s.dsh?.status??'unconfigured')+'. Native headless tools use dsh_exec.';
+  if(seenRoot!==s.root){offset=0;$('feed').replaceChildren();seenRoot=s.root;}
+}
+
+let offlineStrikes=0,pollTick=0,cachedMemory={revision:0,driftedFiles:[]},cachedPlan={status:'missing',content:''};
+async function refresh(forceFull=false){
+  if(refreshing)return;refreshing=true;
+  const doHeavy=forceFull||pollTick===0||(pollTick%2===0&&!document.hidden);
+  pollTick++;
+  try{
+    const statusPromise=fetch('/api/status',{signal:AbortSignal.timeout(8000)});
+    const memPromise=doHeavy?fetch('/api/memory',{signal:AbortSignal.timeout(10000)}).catch(()=>null):Promise.resolve(null);
+    const planPromise=doHeavy?fetch('/api/plan',{signal:AbortSignal.timeout(10000)}).catch(()=>null):Promise.resolve(null);
+    const wsPromise=doHeavy?fetch('/api/workspaces',{signal:AbortSignal.timeout(8000)}).catch(()=>null):Promise.resolve(null);
+    const r=await statusPromise;
+    if(!r.ok)throw Error('Unavailable');
+    const s=await r.json();
+    offlineStrikes=0;
+    status.classList.remove('offline');status.lastElementChild.textContent=s.status||'online';
+    const [memRes,planRes,wsRes]=await Promise.all([memPromise,planPromise,wsPromise]);
+    if(memRes&&memRes.ok){const m=await memRes.json().catch(()=>null);if(m)cachedMemory=m;}
+    if(planRes&&planRes.ok){const p=await planRes.json().catch(()=>null);if(p)cachedPlan=p;}
+    const memory=cachedMemory,plan=cachedPlan;
+    const wsInfo=wsRes&&wsRes.ok?await wsRes.json().catch(()=>null):null;
+    try{
+      showWorkspaces(s);
+      if($('server-name-badge'))$('server-name-badge').textContent=s.name;
+      if($('stack-policy-badge'))$('stack-policy-badge').textContent=s.approvalPolicy;
+      if(s.telemetry){
+        if($('kpi-uptime'))$('kpi-uptime').textContent=formatUptime(s.telemetry.uptimeMs);
+        if($('kpi-inflight'))$('kpi-inflight').textContent=`${s.telemetry.inFlight} / ${(s.telemetry.nativeJobs??[]).filter(j=>j.status==='running').length}`;
+        if($('kpi-sessions'))$('kpi-sessions').textContent=String(s.telemetry.activeMcpSessions??0);
+        if($('kpi-rss'))$('kpi-rss').textContent=`${s.telemetry.memoryRssMb??0} MB`;
+        if($('kpi-looplag')&&s.telemetry.eventLoop){const el=s.telemetry.eventLoop;const recent=el.recentStalls??0;const warn=el.p99Ms>200||recent>0;$('kpi-looplag').textContent=recent>0?`${el.p99Ms} ms / ${recent} active (${el.stalls} total)`:`${el.p99Ms} ms / ${el.stalls} stall${el.stalls===1?'':'s'}`;$('kpi-looplag').style.color=warn?'#b91c1c':'#0f172a';}
+        if($('slo-pill-loop')&&s.telemetry.eventLoop){const el=s.telemetry.eventLoop;const recent=el.recentStalls??0;const warn=el.p99Ms>200||recent>0;const stallTxt=el.stalls===0?'0 stalls':(recent>0?`${recent} active (${el.stalls} total) stalls`:`0 active (${el.stalls} past)`);$('slo-pill-loop').textContent=`⚡ Loop: p50 ${el.p50Ms}ms · p99 ${el.p99Ms}ms · ${stallTxt}`;$('slo-pill-loop').title=el.lastStallAt?`Active stalls (last 60s): ${recent} · Cumulative since boot/reset: ${el.stalls} · Last >=500ms pause: ${el.lastStallMs}ms at ${new Date(el.lastStallAt).toLocaleTimeString()}`:'Event-loop lag percentiles (30s window) and >=500ms main-thread pauses';$('slo-pill-loop').style.background=warn?'#7f1d1d':(el.stalls>0?'#1e293b':'#064e3b');$('slo-pill-loop').style.borderColor=warn?'#f87171':(el.stalls>0?'#64748b':'#10b981');}
+        if($('kill-stalled-btn')&&!$('kill-stalled-btn').dataset.flashing){const el=s.telemetry.eventLoop??{};const runJobs=((s.telemetry.nativeJobs??[]).filter(j=>j.status==='running').length)+((s.telemetry.dshTasks??[]).filter(d=>d.status==='running').length);const kb=$('kill-stalled-btn');const badge=$('kill-stalled-badge');const tip=runJobs>0?`Kill Stalled (${runJobs} running job${runJobs===1?'':'s'})`:((el.stalls??0)>0?`Kill Stalled · Clear ${el.stalls} stall${el.stalls===1?'':'s'}`:'Kill Stalled Jobs');kb.setAttribute('data-tip',tip);kb.title=tip;if(badge){const n=runJobs>0?runJobs:(el.stalls??0);badge.textContent=n>0?String(n):'';badge.style.background=runJobs>0?'#dc2626':'#d97706';}}
+        if(s.fleetSlo){
+          const fs=s.fleetSlo;
+          if($('slo-pill-funnel')){const fn=fs.funnel||{};const isUnreach=(!fn.allowFunnel&&s.tunnel?.status!=='configured')||fn.publicReachable===false;const isDegraded=!isUnreach&&Boolean(fn.publicDegraded);const el=$('slo-pill-funnel');el.textContent=`🌐 Funnel: ${fn.state||s.tunnel?.status||'offline'}`;el.style.background=isUnreach?'#7f1d1d':(isDegraded?'#78350f':'#064e3b');el.style.color=isUnreach?'#fef2f2':(isDegraded?'#fef3c7':'#ecfdf5');el.style.borderColor=isUnreach?'#f87171':(isDegraded?'#f59e0b':'#10b981');const ips=Array.isArray(fn.publicIps)?fn.publicIps:[];el.title=ips.length?ips.map(r=>`${r.ip}: ${r.ok?`${r.status} (${r.rttMs}ms)`:(r.error||'ERR')}`).join('\n'):'Tailscale Funnel public ingress health';}
+          if($('slo-pill-peer')){const p=fs.peer||{};$('slo-pill-peer').textContent=`🖥️ Peer (${p.hostname||'peer'}): ${p.online?`Online · ${p.rttMs??'--'}ms RTT`:'Standby'}`;$('slo-pill-peer').style.background=p.online?'#064e3b':'#1e293b';$('slo-pill-peer').style.borderColor=p.online?'#10b981':'#475569';}
+          if($('slo-pill-phones')){const s22=fs.phones?.s22,nt=fs.phones?.note;const fmt=d=>d?.online?'ADB':(d?.beacon?'Beacon':'Idle');const anyPhone=Boolean(s22?.online||s22?.beacon||nt?.online||nt?.beacon);$('slo-pill-phones').textContent=`📱 Phones: S22 ${fmt(s22)} · Note ${fmt(nt)}`;$('slo-pill-phones').style.background=anyPhone?'#064e3b':'#1e293b';$('slo-pill-phones').style.borderColor=anyPhone?'#10b981':'#475569';$('slo-pill-phones').style.color=anyPhone?'#ecfdf5':'#e2e8f0';}
+        }
+        renderNativeJobs(s.telemetry);
+        renderPendingApprovals(s.telemetry.pendingApprovals??[]);
+        renderSessionHealth(s.telemetry.sessionHealth);
+      }
+      $('memory-brief').textContent=JSON.stringify(memory,null,2);
+      $('memory-status').textContent=`Revision ${memory.revision} · ${(memory.driftedFiles??[]).length} drift warning(s)`;
+      if($('stack-mem-rev'))$('stack-mem-rev').textContent=`Rev ${memory.revision}`;
+      if($('kpi-memory-state'))$('kpi-memory-state').textContent=`Rev ${memory.revision} (${(memory.driftedFiles??[]).length} drift)`;
+      renderDriftChips(memory.driftedFiles??[]);
+      renderPdcaHud(memory.pdca);
+      $('follow-up-policy').textContent=`Progress reminder policy: ${s.followUpSettings.policy}; interval: ${Math.round(s.followUpSettings.intervalMs/1000)} seconds. Use nextReportInMs to reserve more reasoning time.`;
+      if(document.activeElement!==$('quick-approval-policy'))$('quick-approval-policy').value=s.approvalPolicy;
+      if(document.activeElement!==$('quick-followup-policy'))$('quick-followup-policy').value=s.followUpSettings.policy;
+      if(document.activeElement!==$('quick-followup-interval')){
+        const iv=String(s.followUpSettings.intervalMs);
+        if([...$('quick-followup-interval').options].some(o=>o.value===iv))$('quick-followup-interval').value=iv;
+      }
+      renderFollowUps(s.followUps);
+      $('url').value=s.url;
+      if($('header-mcp-url'))$('header-mcp-url').value=s.url;
+      const baseUrl=s.url?s.url.replace(/\/mcp\/[a-f0-9]+$/i,'/mcp'):'';
+      $('base-url').value=baseUrl;
+      if(s.secret){currentSecret=s.secret;$('secret-display').value=s.secret;if(document.activeElement!==$('custom-secret')&&!$('custom-secret').value)$('custom-secret').value=s.secret;}
+      if(document.activeElement!==$('name'))$('name').value=s.name;
+      if(document.activeElement!==$('root'))$('root').value=s.root;
+      $("telemetry").textContent=`Tunnel: ${s.tunnel.status} · Bridge port: ${s.port??"unknown"} · GUI port: ${s.guiPort??"unknown"}`;
+      if(document.activeElement!==$("policy"))$("policy").value=s.approvalPolicy;
+      $("plan-status").textContent=plan.status==="missing"?"No TASK_PLAN.md yet":"Live TASK_PLAN.md";
+      $("plan").textContent=plan.content;
+      if($('priority-plan-preview'))$('priority-plan-preview').textContent=plan.status==="missing"?"No TASK_PLAN.md in active workspace.":plan.content;
+      renderInteractivePlan(plan);
+      if(wsInfo){try{renderWorkspaceCards(wsInfo);}catch{}}
+      const auditRes=await fetch('/api/audit?cursor='+offset,{signal:AbortSignal.timeout(10000)}).catch(()=>null);
+      if(auditRes&&auditRes.ok){
+        const a=await auditRes.json().catch(()=>null);
+        if(a&&Array.isArray(a.entries)){
+          if(a.reset)$('feed').replaceChildren();
+          for(const e of a.entries){
+            const li=document.createElement('li');
+            const cat=classifyEntry(e);
+            li.dataset.category=cat;
+            const meta=document.createElement('div');meta.className='meta';meta.textContent=`${new Date(e.time).toLocaleTimeString()} · ${e.phase} · [${cat.toUpperCase()}]`;
+            const detail=document.createElement('div');const phase=e.phase==='admission'?'started':e.ok?'completed':'failed';
+            if(e.phase==='admission')activeCalls.add(e.id);else if(e.phase==='completion')activeCalls.delete(e.id);
+            updateWorking();
+            const argStr=e.arguments&&Object.keys(e.arguments).length?JSON.stringify(e.arguments):'';
+            const sumStr=e.summary?String(e.summary):'';
+            const shortArgs=argStr.length>140?argStr.slice(0,140)+'…':argStr;
+            const shortSum=sumStr.length>160?sumStr.slice(0,160)+'…':sumStr;
+            detail.textContent=`${e.tool} · ${phase}${shortArgs?' · args: '+shortArgs:''}${shortSum?' · result: '+shortSum:''}${e.error?' · '+e.error:''}`;
+            if(e.ok===false&&e.phase==='completion')detail.className='error';
+            li.append(meta,detail);
+            if(argStr.length>140||sumStr.length>160){
+              const det=document.createElement('details');det.style.marginTop='4px';
+              const sumEl=document.createElement('summary');sumEl.className='meta';sumEl.style.cursor='pointer';sumEl.textContent='Inspect full payload';
+              const pre=document.createElement('pre');pre.className='code-box';pre.style.cssText='max-height:160px;overflow:auto;white-space:pre-wrap;font-size:.75rem;margin-top:4px;';
+              pre.textContent=(argStr?`Arguments:\n${argStr}\n\n`:'')+(sumStr?`Summary:\n${sumStr}`:'');
+              det.append(sumEl,pre);li.append(det);
+            }
+            applyAuditFilterToItem(li);
+            const mFile=(typeof e.arguments?.path==='string'&&e.arguments.path)||(typeof e.arguments?.file_path==='string'&&e.arguments.file_path)||(Array.isArray(e.arguments?.files)&&(e.arguments.files[0]?.path||e.arguments.files[0]?.file_path));
+            if(mFile&&e.phase==='completion'&&e.ok!==false){
+              const clean=mFile.replaceAll('\\','/').replace(/^\/+/,'');
+              const isImg=/\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(clean);
+              const isVid=!isImg&&/\.(mp4|webm)$/i.test(clean);
+              if(isImg||isVid){
+                const mediaKey=`${e.id||offset}:${clean}`;
+                if(defaultFeedMediaCollapsed)feedMediaCollapsed.add(mediaKey);
+                const initCollapsed=feedMediaCollapsed.has(mediaKey);
+                const box=document.createElement('div');
+                box.className='feed-media-collapsible';
+                box.dataset.mediaKey=mediaKey;
+                box.style.cssText='margin-top:6px;border:1px solid #cbd5e1;border-radius:9px;padding:6px 8px;background:#f8fafc;';
+                const hdr=document.createElement('div');
+                hdr.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;';
+                const lbl=document.createElement('span');
+                lbl.style.cssText='font-size:0.76rem;font-weight:700;color:#0f172a;word-break:break-all;';
+                lbl.textContent=(clean.split('/').pop()||clean)+(e.workspace?` [${e.workspace}]`:'');
+                const tBtn=document.createElement('button');
+                tBtn.type='button';
+                tBtn.className='feed-media-toggle';
+                tBtn.style.cssText='border:1.5px solid #0f172a;border-radius:7px;padding:4px 10px;min-height:36px;font-size:0.75rem;font-weight:800;cursor:pointer;width:auto;';
+                styleFeedMediaToggleBtn(tBtn,initCollapsed);
+                const body=document.createElement('div');
+                body.className='feed-media-body';
+                body.style.display=initCollapsed?'none':'block';
+                tBtn.addEventListener('click',()=>{
+                  const nextCol=body.style.display!=='none';
+                  body.style.display=nextCol?'none':'block';
+                  if(nextCol)feedMediaCollapsed.add(mediaKey);else feedMediaCollapsed.delete(mediaKey);
+                  styleFeedMediaToggleBtn(tBtn,nextCol);
+                });
+                hdr.append(lbl,tBtn);
+                box.append(hdr,body);
+                if(isImg){
+                  const wsQ=e.workspace?'&ws='+encodeURIComponent(e.workspace):'';
+                  const img=document.createElement('img');img.src='/api/media?path='+encodeURIComponent(clean)+wsQ+'&preview=1';img.decoding='async';img.alt=clean;img.style.cssText='display:block;width:auto;height:auto;max-width:min(100%,1024px);max-height:min(72vh,1024px);margin-top:6px;border-radius:7px;border:1px solid #cbd5e1;object-fit:contain;image-orientation:from-image;background:#020617;';
+                  const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap;';const aLink=document.createElement('a');aLink.href='/api/media?path='+encodeURIComponent(clean)+wsQ;aLink.target='_blank';aLink.className='button secondary';aLink.style.cssText='padding:4px 9px;font-size:0.75rem;text-decoration:none;';aLink.textContent='View Full Image';
+                  const dlLink=document.createElement('a');dlLink.href='/api/media?path='+encodeURIComponent(clean)+wsQ+'&download=1';dlLink.download=clean.split('/').pop()||'image';dlLink.className='button';dlLink.style.cssText='padding:4px 9px;font-size:0.75rem;text-decoration:none;';dlLink.textContent='Download Original';
+                  img.onerror=()=>{box.remove();};
+                  row.append(aLink,dlLink);body.append(img,row);
+                }else{
+                  const vid=document.createElement('video');vid.src='/api/media?path='+encodeURIComponent(clean);vid.controls=true;vid.style.cssText='display:block;max-width:100%;max-height:200px;margin-top:6px;border-radius:7px;border:1px solid #cbd5e1;background:#f8fafc;';
+                  const row=document.createElement('div');row.style.marginTop='6px';const aLink=document.createElement('a');aLink.href='/api/media?path='+encodeURIComponent(clean);aLink.target='_blank';aLink.className='button secondary';aLink.style.cssText='padding:4px 9px;font-size:0.75rem;text-decoration:none;';aLink.textContent='Open Video';
+                  row.append(aLink);body.append(vid,row);
+                }
+                li.append(box);
+              }
+            }
+            $('feed').append(li);
+            requestAnimationFrame(syncFeedScrollClip);
+          }
+          if(typeof a.cursor==='number')offset=a.cursor;
+          while($('feed').children.length>200)$('feed').firstChild.remove();
+          if(a.entries.length)$('feed').scrollTop=$('feed').scrollHeight;
+        }
+      }
+    }catch(uiErr){console.warn('[Dashboard UI render warning]',uiErr);}
+  }catch{
+    offlineStrikes++;
+    if(offlineStrikes>=2){
+      status.classList.add('offline');status.lastElementChild.textContent='Offline';
+    }
+  }finally{refreshing=false;}
+}
+
+// Instant Target Project Switch without Restart
+if($('quick-workspace-apply'))$('quick-workspace-apply').addEventListener('click',async()=>{
+  const selected=$('quick-workspace-select')?.value;if(!selected)return;
+  const btn=$('quick-workspace-apply');btn.disabled=true;btn.textContent='Switching…';
+  try{
+    const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({activeWorkspace:selected})});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to switch target project');
+    $('message').textContent=`Switched target project to "${selected}" with zero connection drop`;
+    offset=0;$('feed').replaceChildren();await refresh();
+  }catch(e){$('message').textContent=e.message;}
+  finally{btn.disabled=false;btn.textContent='Switch Target';}
+});
+
+// Live Policy & Follow-Up Controls without Restart
+if($('apply-live-controls'))$('apply-live-controls').addEventListener('click',async()=>{
+  const btn=$('apply-live-controls');btn.disabled=true;btn.textContent='Applying…';
+  try{
+    const body={
+      approvalPolicy:$('quick-approval-policy').value,
+      followUpPolicy:$('quick-followup-policy').value,
+      followUpIntervalMs:Number($('quick-followup-interval').value)
+    };
+    const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to apply controls');
+    $('message').textContent='Live server controls updated without restarting';
+    await refresh();
+  }catch(e){$('message').textContent=e.message;}
+  finally{btn.disabled=false;btn.textContent='Apply Live Controls';}
+});
+
+// Zero-Drop Hot Reload
+async function triggerHotReload(){
+  const b1=$('hot-reload-btn'),b2=$('hot-reload-card-btn');
+  if(b1){b1.disabled=true;b1.setAttribute('data-tip','Reloading…');}
+  if(b2){b2.disabled=true;b2.textContent='⚡ Reloading…';}
+  $('message').textContent='Hot-reloading memory, XERJ index, DSH harness, and tunnel…';
+  if($('hq-live-toast'))$('hq-live-toast').textContent='Hot reloading…';
+  try{
+    const r=await fetch('/api/reload',{method:'POST'});
+    const data=await r.json();
+    if(!r.ok)throw Error(data.error||'Hot reload failed');
+    $('message').textContent=data.message||'Hot reload completed (0 connections dropped)';
+    if($('hq-live-toast'))$('hq-live-toast').textContent='Hot reload OK';
+    await refresh();
+  }catch(e){$('message').textContent=e.message;if($('hq-live-toast'))$('hq-live-toast').textContent=e.message;}
+  finally{
+    if(b1){b1.disabled=false;b1.setAttribute('data-tip','Hot Reload (Zero-Drop)');}
+    if(b2){b2.disabled=false;b2.textContent='⚡ Hot Reload Runtime';}
+  }
+}
+if($('hot-reload-btn'))$('hot-reload-btn').addEventListener('click',triggerHotReload);
+if($('hot-reload-card-btn'))$('hot-reload-card-btn').addEventListener('click',triggerHotReload);
+if($('kill-stalled-btn'))$('kill-stalled-btn').addEventListener('click',async()=>{
+  const btn=$('kill-stalled-btn');if(!btn)return;
+  btn.disabled=true;btn.dataset.flashing='1';btn.setAttribute('data-tip','Killing stalled jobs…');
+  if($('hq-live-toast'))$('hq-live-toast').textContent='Killing stalled jobs…';
+  try{
+    const r=await fetch('/api/kill-stalled',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok)throw Error(data.error||'Unable to kill stalled tasks');
+    const killed=Number(data.totalKilled||0),cleared=Number(data.clearedStalls||0);
+    const msg=`Terminated ${killed} hung/active MCP process(es) and cleared ${cleared} loop stall(s)`;
+    if($('message'))$('message').textContent=msg;
+    if($('hq-live-toast'))$('hq-live-toast').textContent=`${killed} killed · ${cleared} cleared`;
+    btn.setAttribute('data-tip',`${killed} killed · ${cleared} cleared`);
+    if($('kill-stalled-badge'))$('kill-stalled-badge').textContent='';
+    await refresh();
+    setTimeout(()=>{delete btn.dataset.flashing;btn.disabled=false;void refresh();},1800);
+  }catch(e){
+    if($('message'))$('message').textContent=e.message;
+    if($('hq-live-toast'))$('hq-live-toast').textContent=e.message;
+    delete btn.dataset.flashing;btn.disabled=false;btn.setAttribute('data-tip','Kill Stalled Jobs');
+  }
+});
+
+$('settings').addEventListener('submit',async e=>{e.preventDefault();const body={name:$('name').value,root:$('root').value,approvalPolicy:$('policy').value};if($('custom-secret').value.trim())body.secret=$('custom-secret').value.trim();const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();$('message').textContent=r.ok?'Settings saved':data.error;if(r.ok){offset=0;$('feed').replaceChildren();refresh();}});
+function addWorkspaceProject(){
+  let index=currentProjects.length+1;
+  while(currentProjects.some(p=>p.name===`project-${index}`))index++;
+  currentProjects.push({name:`project-${index}`,path:'',active:true,system:false,unlocked:true});
+  workspaceDirty=true;
+  renderWorkspaceRows();
+  const cards=$('workspace-table')?.querySelectorAll('.ws-dir-card');
+  const lastCard=cards&&cards.length?cards[cards.length-1]:null;
+  if(lastCard){
+    lastCard.scrollIntoView({behavior:'smooth',block:'center'});
+    const nameInput=lastCard.querySelector('.workspace-name');
+    if(nameInput){nameInput.focus();nameInput.select();}
+  }
+}
+$('add-workspace').addEventListener('click',addWorkspaceProject);
+$('add-workspace-bottom')?.addEventListener('click',addWorkspaceProject);
+$('workspaces').addEventListener('input',()=>{workspaceDirty=true;});
+$('workspaces').addEventListener('change',()=>{workspaceDirty=true;});
+$('workspaces').addEventListener('submit',async e=>{e.preventDefault();const button=$('save-workspaces');const msgEl=$('workspace-message');button.disabled=true;if(msgEl){msgEl.className='meta';msgEl.style.color='';msgEl.textContent='Saving directories...';}try{const workspaces={};const activeWorkspaces=[];const seenNames=new Set();for(const proj of currentProjects){const name=proj.name.trim();if(!name)throw Error('Project name cannot be empty');if(!/^[a-zA-Z0-9_-]{1,64}$/.test(name))throw Error('Project name must contain only letters, numbers, hyphens or underscores: '+name);const lowerName=name.toLowerCase();if(seenNames.has(lowerName))throw Error('Duplicate project name: '+name);seenNames.add(lowerName);const pathVal=proj.path.trim().replace(/^["']+|["']+$/g,'').trim();if(!pathVal)throw Error('Project path cannot be empty: '+name);workspaces[name]=pathVal;if(proj.active)activeWorkspaces.push(name);}const activeWorkspace=(currentActiveWorkspace&&workspaces[currentActiveWorkspace])?currentActiveWorkspace:(activeWorkspaces.find(n=>!systemWorkspaces.includes(n))||activeWorkspaces[0]||Object.keys(workspaces)[0]||'custom');const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({workspaces,activeWorkspaces,activeWorkspace,replaceWorkspaces:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to save directories');workspaceDirty=false;showWorkspaces(data);$('root').value=data.root;if(msgEl){msgEl.className='meta';msgEl.style.color='#065f46';msgEl.style.fontWeight='700';msgEl.textContent='Working directories saved';}if($('hq-live-toast'))$('hq-live-toast').textContent='Working directories saved';await refresh();}catch(error){if(msgEl){msgEl.className='meta error';msgEl.style.color='';msgEl.style.fontWeight='700';msgEl.textContent=error.message;}if($('hq-live-toast'))$('hq-live-toast').textContent=error.message;}finally{button.disabled=false;}});
+$('reset-workspaces').addEventListener('click',()=>{workspaceDirty=false;$('workspace-message').textContent='';refresh();});
+async function copyMcpUrl(btn,defaultLabel='🔗 Copy MCP URL'){
+  let url=$('url')?.value||$('header-mcp-url')?.value||'';
+  if(!url||!url.startsWith('http')){
+    try{
+      const res=await fetch('/api/status',{cache:'no-store'});
+      if(res.ok){
+        const s=await res.json();
+        if(s?.url){
+          url=s.url;
+          if($('url'))$('url').value=url;
+          if($('header-mcp-url'))$('header-mcp-url').value=url;
+          const baseUrl=s.url.replace(/\/mcp\/[a-f0-9]+$/i,'/mcp');
+          if($('base-url'))$('base-url').value=baseUrl;
+        }
+      }
+    }catch{}
+  }
+  if(url){
+    await navigator.clipboard.writeText(url);
+    if(btn){
+      if(btn.classList.contains('hq-icon-btn')){
+        const prevTip=btn.getAttribute('data-tip')||'Copy Complete MCP URL';
+        btn.setAttribute('data-tip','✓ Copied MCP URL!');
+        setTimeout(()=>{btn.setAttribute('data-tip',prevTip);},1500);
+      }else{
+        btn.textContent='✓ Copied MCP URL!';
+        setTimeout(()=>{btn.textContent=defaultLabel;},1500);
+      }
+    }
+    if($('hq-live-toast'))$('hq-live-toast').textContent='Copied MCP URL';
+    if($('message'))$('message').textContent=`Copied Complete MCP URL: ${url}`;
+  }else{
+    if($('message'))$('message').textContent='MCP URL not available yet. Please check tunnel connection.';
+  }
+}
+if($('copy'))$('copy').addEventListener('click',()=>copyMcpUrl($('copy'),'Copy Complete URL'));
+if($('copy-mcp-url-main'))$('copy-mcp-url-main').addEventListener('click',()=>copyMcpUrl($('copy-mcp-url-main'),'🔗 Copy MCP URL'));
+if($('copy-mcp-url-top'))$('copy-mcp-url-top').addEventListener('click',()=>copyMcpUrl($('copy-mcp-url-top'),'🔗 Copy MCP URL'));
+$('copy-base').addEventListener('click',async()=>{await navigator.clipboard.writeText($('base-url').value);$('copy-base').textContent='Copied';setTimeout(()=>$('copy-base').textContent='Copy Base URL',1500);});
+$('copy-secret').addEventListener('click',async()=>{await navigator.clipboard.writeText(currentSecret);$('copy-secret').textContent='Copied';setTimeout(()=>$('copy-secret').textContent='Copy Secret',1500);});
+$('toggle-secret').addEventListener('click',()=>{const isPassword=$('secret-display').type==='password';$('secret-display').type=isPassword?'text':'password';$('toggle-secret').textContent=isPassword?'Hide':'Show';});
+$('gen-secret').addEventListener('click',async()=>{const res=await fetch('/api/generate-secret',{method:'POST'});if(res.ok){const data=await res.json();$('custom-secret').value=data.secret;$('custom-secret').type='text';}});
+async function triggerRestart(){
+  if(!confirm('Restart the MCP server process now? Prefer "⚡ Hot Reload (Zero-Drop)" unless changing ports.'))return;
+  const btn1=$('restart-server'),btn2=$('restart-server-settings');
+  if(btn1){btn1.disabled=true;btn1.setAttribute('data-tip','Restarting…');}
+  if(btn2){btn2.disabled=true;btn2.textContent='Restarting…';}
+  status.classList.add('offline');
+  status.lastElementChild.textContent='Restarting…';
+  $('message').textContent='Server restart initiated. Waiting for reconnection…';
+  try{
+    const res=await fetch('/api/restart',{method:'POST',headers:{'X-MCP-Dashboard':'1'}});
+    if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(data.error||'Server restart rejected');}
+    let reconnected=false;
+    for(let i=0;i<30;i++){
+      await new Promise(r=>setTimeout(r,1000));
+      try{
+        const ping=await fetch('/api/status',{signal:AbortSignal.timeout(2000)});
+        if(ping.ok){reconnected=true;break;}
+      }catch{}
+    }
+    if(reconnected){
+      $('message').textContent='Server restarted and reconnected successfully!';
+      connectActivity();
+      await refresh();
+    }else{
+      $('message').textContent='Server restart timed out. Check terminal or process logs.';
+    }
+  }catch(err){
+    $('message').textContent=err.message;
+  }finally{
+    if(btn1){btn1.disabled=false;btn1.setAttribute('data-tip','Restart Server');}
+    if(btn2){btn2.disabled=false;btn2.textContent='Restart Server';}
+  }
+}
+if($('restart-server'))$('restart-server').addEventListener('click',triggerRestart);
+if($('restart-server-settings'))$('restart-server-settings').addEventListener('click',triggerRestart);
+if($('nudge-autopilot-btn'))$('nudge-autopilot-btn').addEventListener('click',async()=>{
+  const btn=$('nudge-autopilot-btn');btn.disabled=true;btn.textContent='▶ Nudging…';
+  try{
+    const res=await fetch('/api/autopilot/nudge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'Dashboard Force Cloud Proceed'})});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'Nudge failed');
+    $('message').textContent=`Sent Force Proceed nudge #${data.nudge.seq} to active Gemini Web Auto-Pilot tab`;
+  }catch(e){$('message').textContent=e.message;}
+  finally{btn.disabled=false;btn.textContent='▶ Force Cloud Proceed';}
+});
+let cachedBookmarklet='';
+fetch('/api/bookmarklet',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d?.bookmarklet){cachedBookmarklet=d.bookmarklet;if($('bookmarklet-drag'))$('bookmarklet-drag').href=d.bookmarklet;}}).catch(()=>{});
+async function copyFreshBookmarklet(btn,defaultLabel){
+  try{const d=await(await fetch('/api/bookmarklet',{cache:'no-store'})).json();if(d?.bookmarklet){cachedBookmarklet=d.bookmarklet;if($('bookmarklet-drag'))$('bookmarklet-drag').href=d.bookmarklet;}}catch{}
+  if(cachedBookmarklet){await navigator.clipboard.writeText(cachedBookmarklet);if(btn){btn.textContent='✓ Copied v6!';setTimeout(()=>btn.textContent=defaultLabel,1500);}$('message').textContent='Copied latest Gemini Auto-Pilot v6 O(1) bookmarklet to clipboard';}
+}
+if($('copy-bookmarklet'))$('copy-bookmarklet').addEventListener('click',()=>copyFreshBookmarklet($('copy-bookmarklet'),'Copy Bookmarklet'));
+if($('copy-bookmarklet-main'))$('copy-bookmarklet-main').addEventListener('click',()=>copyFreshBookmarklet($('copy-bookmarklet-main'),'📋 Copy Auto-Pilot v6'));
+connectActivity();refresh(true);
+setInterval(()=>{if(!document.hidden||(pollTick%3===0))void refresh();},2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh(true);});
+$('copy-memory').addEventListener('click',async()=>{await navigator.clipboard.writeText($('memory-brief').textContent);$('memory-status').textContent='Handoff brief copied';});
+
+// P0: Live In-Dashboard Approval Queue + Audio Chime + Alt+A / Alt+D Hotkeys
+const seenApprovalIds=new Set();
+let activeApprovalFirstId=null;
+function playApprovalChime(){
+  if($('approval-sound-toggle')&&!$('approval-sound-toggle').checked)return;
+  try{
+    const Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!Ctx)return;
+    const ctx=new Ctx();
+    const osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(880,ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1320,ctx.currentTime+0.14);
+    gain.gain.setValueAtTime(0.08,ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.25);
+    osc.connect(gain);gain.connect(ctx.destination);
+    osc.start();osc.stop(ctx.currentTime+0.26);
+  }catch{}
+}
+async function respondApproval(id,approved){
+  try{
+    const res=await fetch('/api/approvals/respond',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,approved})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(data.error||'Approval response failed');
+    $('message').textContent=`Approval ${approved?'granted':'denied'} for request ${id.slice(0,8)}`;
+    await refresh();
+  }catch(e){$('message').textContent=e.message;}
+}
+function renderPendingApprovals(approvals=[]){
+  const banner=$('live-approval-banner'),list=$('approval-queue-list');
+  if(!banner||!list)return;
+  if(!approvals.length){
+    banner.style.display='none';
+    activeApprovalFirstId=null;
+    list.replaceChildren();
+    return;
+  }
+  banner.style.display='block';
+  activeApprovalFirstId=approvals[0].id;
+  if($('approval-banner-title'))$('approval-banner-title').textContent=`${approvals.length} tool call(s) awaiting approval (Hotkeys: Alt+A Approve · Alt+D Deny)`;
+  for(const item of approvals){
+    if(!seenApprovalIds.has(item.id)){seenApprovalIds.add(item.id);playApprovalChime();}
+  }
+  const cards=approvals.map(item=>{
+    const card=document.createElement('div');card.className='approval-card';
+    const info=document.createElement('div');info.style.cssText='flex:1;min-width:220px;font-family:monospace;font-size:.82rem;white-space:pre-wrap;overflow-wrap:anywhere;';
+    const secs=Math.ceil((item.remainingMs??60000)/1000);
+    info.textContent=`[${item.workspace??'custom'} · ${secs}s left] ${item.message}`;
+    const actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;';
+    const okBtn=document.createElement('button');okBtn.type='button';okBtn.textContent='✓ Approve (Alt+A)';
+    okBtn.addEventListener('click',()=>respondApproval(item.id,true));
+    const denyBtn=document.createElement('button');denyBtn.type='button';denyBtn.className='secondary';denyBtn.textContent='✕ Deny (Alt+D)';
+    denyBtn.addEventListener('click',()=>respondApproval(item.id,false));
+    actions.append(okBtn,denyBtn);card.append(info,actions);return card;
+  });
+  list.replaceChildren(...cards);
+}
+window.addEventListener('keydown',e=>{
+  if(!activeApprovalFirstId||!e.altKey)return;
+  if(e.key.toLowerCase()==='a'){e.preventDefault();respondApproval(activeApprovalFirstId,true);}
+  else if(e.key.toLowerCase()==='d'){e.preventDefault();respondApproval(activeApprovalFirstId,false);}
+});
+
+// P1: Interactive TASK_PLAN.md Checkboxes & Quick-Steer Task Input
+let lastPlanSignature='';
+function renderInteractivePlan(plan){
+  const list=$('interactive-plan-list'),badge=$('plan-progress-badge'),fill=$('plan-progress-fill');
+  if(!list)return;
+  const content=plan?.content??'';
+  const lines=content.split(/\r?\n/);
+  const items=[];
+  let completed=0,total=0;
+  lines.forEach((line,idx)=>{
+    const m=line.match(/^\s*-\s*\[([ xX/])\]\s*(.+)$/);
+    if(!m)return;
+    total++;
+    const done=m[1].toLowerCase()==='x';
+    const inProg=m[1]==='/';
+    if(done)completed++;
+    items.push({lineIndex:idx,done,inProg,text:m[2].trim()});
+  });
+  const pct=total>0?Math.round((completed/total)*100):0;
+  if(badge)badge.textContent=`${completed}/${total} (${pct}%)`;
+  if(fill)fill.style.width=`${pct}%`;
+  const sig=JSON.stringify(items);
+  if(sig===lastPlanSignature)return;
+  lastPlanSignature=sig;
+  if(!items.length){
+    const empty=document.createElement('div');empty.className='meta';empty.textContent='No checklist items yet. Add a steering task below.';
+    list.replaceChildren(empty);return;
+  }
+  const nodes=items.map(item=>{
+    const row=document.createElement('label');row.className='plan-check-row'+(item.done?' done':'');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=item.done;
+    cb.addEventListener('change',async()=>{
+      cb.disabled=true;
+      try{
+        const res=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({toggleLine:item.lineIndex,nextState:cb.checked?'completed':'pending'})});
+        if(res.ok){lastPlanSignature='';await refresh();}
+      }finally{cb.disabled=false;}
+    });
+    const txt=document.createElement('span');txt.textContent=(item.inProg?'[IN PROGRESS] ':'')+item.text;
+    row.append(cb,txt);return row;
+  });
+  list.replaceChildren(...nodes);
+}
+if($('quick-steer-form'))$('quick-steer-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const input=$('quick-steer-input'),btn=$('quick-steer-add');
+  const taskText=input?.value.trim();if(!taskText)return;
+  btn.disabled=true;
+  try{
+    const res=await fetch('/api/plan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({addTask:taskText})});
+    if(res.ok){input.value='';lastPlanSignature='';$('message').textContent='Added steering task to TASK_PLAN.md';await refresh();}
+  }finally{btn.disabled=false;}
+});
+
+// P2: Super-Turn Call Meter (1-4) & Context Compaction Health Gauge
+function renderSessionHealth(health){
+  if(!health)return;
+  const used=health.currentTurnCalls??0,max=health.turnBudgetMax??4;
+  if($('turn-meter-badge'))$('turn-meter-badge').textContent=`${used} / ${max} calls in turn`;
+  for(let i=1;i<=4;i++){
+    const seg=$('turn-seg-'+i);if(!seg)continue;
+    seg.className='turn-seg'+(i<=used?(used>=max?' limit':used===max-1?' warn':' used'):'');
+  }
+  if($('context-health-label')){
+    const kb=health.contextKb??0,st=health.contextStatus??'optimal';
+    $('context-health-label').textContent=`Session Payload: ${kb} KB (${st.toUpperCase()}${st==='critical'?' — Copy Handoff Brief & start fresh chat':''})`;
+  }
+}
+if($('copy-handoff-quick'))$('copy-handoff-quick').addEventListener('click',async()=>{
+  await navigator.clipboard.writeText($('memory-brief').textContent||'');
+  $('message').textContent='Copied project memory handoff brief to clipboard';
+});
+if($('reset-context-btn'))$('reset-context-btn').addEventListener('click',async()=>{
+  await fetch('/api/context/reset',{method:'POST'});
+  $('message').textContent='Reset session context byte counter';
+  await refresh();
+});
+
+// P3: Rich Multi-Workspace Switcher Cards (4 Columns, Grey for Locked System Dirs)
+let lastWsCardsSig='';
+function renderWorkspaceCards(wsInfo){
+  cachedWsInfo=wsInfo;
+  const grid=$('workspace-switcher-cards');if(!grid||!wsInfo?.workspaces)return;
+  const summaries=wsInfo.summaries??{};
+  const entries=Object.entries(wsInfo.workspaces).filter(([,dir])=>Boolean(dir));
+  const lockMap=Object.fromEntries(currentProjects.map(p=>[p.name,Boolean(p.system&&!p.unlocked)]));
+  const sig=JSON.stringify({active:wsInfo.activeWorkspace,entries,summaries,lockMap});
+  if(sig===lastWsCardsSig)return;
+  lastWsCardsSig=sig;
+  const cards=entries.map(([name,dir])=>{
+    const isAct=name===wsInfo.activeWorkspace;
+    const isLockedSys=lockMap[name]!==undefined?lockMap[name]:systemWorkspaces.includes(name);
+    const sum=summaries[name]?.progress??{completed:0,total:0,percent:0};
+    const card=document.createElement('div');card.className='ws-mini-card'+(isAct?' active-ws':'')+(isLockedSys?' locked-ws':'');
+    const top=document.createElement('div');top.className='ws-mini-head';
+    const title=document.createElement('strong');title.className='ws-mini-title';title.title=name;title.textContent=name;
+    const pct=document.createElement('span');pct.className='pill-tag';pct.textContent=isLockedSys?'🔒 Locked':(sum.total?`${sum.percent}% (${sum.completed}/${sum.total})`:'Ready');
+    pct.title=isLockedSys?'Protected system workspace (unlock in Working Directories drawer to edit)':(sum.total?`TASK_PLAN.md checklist: ${sum.completed} of ${sum.total} task${sum.total===1?'':'s'} completed (${sum.percent}%)${sum.inProgress?` · ${sum.inProgress} in progress`:''}`:'No TASK_PLAN.md checklist items — workspace ready');
+    top.append(title,pct);
+    const sub=document.createElement('div');sub.className='meta ws-mini-path';sub.title=dir;sub.textContent=dir;
+    const btn=document.createElement('button');btn.type='button';btn.className=isAct?'':'secondary';
+    btn.textContent=isAct?'✓ Active Target':(isLockedSys?'🔒 System':'Switch Here');
+    btn.disabled=isAct;
+    btn.addEventListener('click',async()=>{
+      btn.disabled=true;btn.textContent='Switching…';
+      try{
+        const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({activeWorkspace:name})});
+        if(r.ok){lastWsCardsSig='';lastPlanSignature='';offset=0;$('feed').replaceChildren();await refresh();}
+      }finally{btn.disabled=isAct;}
+    });
+    card.append(top,sub,btn);return card;
+  });
+  grid.replaceChildren(...cards);
+}
+
+// P4: Snapshot Time-Machine & Visual Diff Inspector
+async function loadSnapshots(){
+  const list=$('snapshots-list');if(!list)return;
+  try{
+    const res=await fetch('/api/snapshots',{signal:AbortSignal.timeout(8000)});
+    if(!res.ok)return;
+    const data=await res.json();
+    const snaps=(data.snapshots??[]).slice(0,6);
+    if(!snaps.length){
+      const empty=document.createElement('div');empty.className='meta';empty.textContent='No pre-edit snapshots recorded yet.';
+      list.replaceChildren(empty);return;
+    }
+    const rows=snaps.map(s=>{
+      const row=document.createElement('div');row.className='job-row';
+      const info=document.createElement('span');
+      info.textContent=`[${s.snapshotId.slice(0,8)}] ${(s.files??[]).join(', ')||'files'} · ${new Date(s.createdAt).toLocaleTimeString()}`;
+      const acts=document.createElement('div');acts.style.cssText='display:flex;gap:6px;';
+      const diffBtn=document.createElement('button');diffBtn.type='button';diffBtn.className='secondary';diffBtn.style.cssText='padding:4px 8px;font-size:.74rem;';diffBtn.textContent='🔍 Diff';
+      diffBtn.addEventListener('click',async()=>{
+        const dRes=await fetch('/api/snapshots?action=diff&id='+encodeURIComponent(s.snapshotId));
+        if(!dRes.ok)return;
+        const dData=await dRes.json();
+        const view=$('snapshot-diff-view');
+        if(view){
+          view.style.display='block';
+          view.textContent=(dData.diffs??[]).map(d=>`=== ${d.path} (${d.status}: +${d.addedLines}/-${d.removedLines}) ===\n${d.diff||'(no line diff)'}`).join('\n\n')||'No changes';
+        }
+      });
+      const revBtn=document.createElement('button');revBtn.type='button';revBtn.style.cssText='padding:4px 8px;font-size:.74rem;';revBtn.textContent='⏪ Revert';
+      revBtn.addEventListener('click',async()=>{
+        revBtn.disabled=true;revBtn.textContent='Reverting…';
+        try{
+          const rRes=await fetch('/api/snapshots/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({snapshotId:s.snapshotId})});
+          const rData=await rRes.json();
+          if(rRes.ok)$('message').textContent=`Restored snapshot ${s.snapshotId.slice(0,8)}: ${(rData.restored??[]).join(', ')}`;
+          await refresh();
+        }finally{revBtn.disabled=false;revBtn.textContent='⏪ Revert';}
+      });
+      acts.append(diffBtn,revBtn);row.append(info,acts);return row;
+    });
+    list.replaceChildren(...rows);
+  }catch{}
+}
+if($('refresh-snapshots-btn'))$('refresh-snapshots-btn').addEventListener('click',loadSnapshots);
+loadSnapshots();
+
+// P5: Memory Drift Chips & 1-Click Rebaseline
+function renderDriftChips(drifted=[]){
+  const row=$('drift-chips-row');if(!row)return;
+  const chips=drifted.map(item=>{
+    const span=document.createElement('span');span.className='pill-tag';span.style.borderColor='#f59e0b';span.textContent=item;return span;
+  });
+  row.replaceChildren(...chips);
+}
+if($('rebaseline-memory-btn'))$('rebaseline-memory-btn').addEventListener('click',async()=>{
+  const btn=$('rebaseline-memory-btn');btn.disabled=true;btn.textContent='Syncing…';
+  try{
+    const res=await fetch('/api/memory/rebaseline',{method:'POST'});
+    if(res.ok){$('memory-status').textContent='Checkpoint manifest re-baselined (0 drift)';await refresh();}
+  }finally{btn.disabled=false;btn.textContent='Sync Drift to Checkpoint';}
+});
+
+// Series 5: PDCA Cycle & 100-Point Quality Gate HUD
+function renderPdcaHud(pdca){
+  if(!pdca||typeof pdca!=='object')return;
+  const mode=String(pdca.executionMode||'task_mode');
+  if($('pdca-mode-badge'))$('pdca-mode-badge').textContent=`Mode: ${mode}`;
+  if($('pdca-cycle-badge'))$('pdca-cycle-badge').textContent=`Cycle #${Number(pdca.cycleNumber||0)} (${pdca.phase||'plan'})`;
+  const score=Number(pdca.qualityGate?.totalScore??0);
+  const passed=Boolean(pdca.qualityGate?.passed);
+  if($('pdca-score-badge')){
+    $('pdca-score-badge').textContent=`Quality: ${score}/100${passed?' ✓':''}`;
+    $('pdca-score-badge').style.borderColor=passed?'#10b981':(score>=70?'#f59e0b':'#64748b');
+  }
+  if($('pdca-goal-label'))$('pdca-goal-label').textContent=`Goal: ${pdca.primaryGoal||'—'}`;
+  const wbs=pdca.wbsSummary||{};
+  if($('pdca-wbs-label'))$('pdca-wbs-label').textContent=`WBS: ${Number(wbs.done||0)}/${Number(wbs.total||0)} done${wbs.nextPendingTask?' · Next: '+wbs.nextPendingTask:''}`;
+  document.querySelectorAll('.pdca-mode-btn').forEach(btn=>{
+    const active=btn.dataset.pdcaMode===mode;
+    btn.style.outline=active?'2px solid #38bdf8':'none';
+  });
+}
+document.querySelectorAll('.pdca-mode-btn').forEach(btn=>{
+  btn.addEventListener('click',async()=>{
+    const executionMode=btn.dataset.pdcaMode;
+    btn.disabled=true;
+    try{
+      const res=await fetch('/api/pdca',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({executionMode})});
+      if(res.ok){
+        const data=await res.json();
+        if(data.pdca)renderPdcaHud(data.pdca);
+      }
+    }finally{btn.disabled=false;}
+  });
+});
+
+// P6: Activity & Audit Stream Filtering
+let activeAuditFilter='all';
+function classifyEntry(e){
+  if(e.ok===false&&e.phase==='completion')return 'error';
+  const t=String(e.tool||'');
+  if(['write_file','write','edit','task_plan','snapshot_manager','memory_record','task_checkpoint'].includes(t))return 'mutation';
+  if(t==='batch_action'){
+    const a=e.arguments||{};
+    if(a.files?.length||a.edits?.length||a.plan||a.checkpoint)return 'mutation';
+    if(a.dsh_exec)return 'exec';
+  }
+  if(['dsh_exec','subagent_exec','run_command','bash','verify_artifact','web_perf'].includes(t))return 'exec';
+  return 'read';
+}
+function applyAuditFilterToItem(li){
+  const q=($('audit-search-input')?.value||'').trim().toLowerCase();
+  const cat=li.dataset.category||'read';
+  const matchCat=activeAuditFilter==='all'||cat===activeAuditFilter;
+  const matchText=!q||li.textContent.toLowerCase().includes(q);
+  li.style.display=matchCat&&matchText?'':'none';
+}
+function applyAuditFilters(){
+  document.querySelectorAll('#feed li').forEach(applyAuditFilterToItem);
+}
+document.querySelectorAll('.audit-filter-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    activeAuditFilter=btn.getAttribute('data-filter')||'all';
+    document.querySelectorAll('.audit-filter-btn').forEach(b=>b.classList.toggle('secondary',b!==btn));
+    applyAuditFilters();
+  });
+});
+if($('audit-search-input'))$('audit-search-input').addEventListener('input',applyAuditFilters);
+
+// P7: Local Subagent Quick-Launcher
+if($('subagent-launch-form'))$('subagent-launch-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const agent=$('subagent-select')?.value||'antigravity';
+  const input=$('subagent-prompt-input'),btn=$('subagent-launch-btn');
+  const prompt=input?.value.trim();if(!prompt)return;
+  btn.disabled=true;btn.textContent='Launching…';
+  try{
+    const res=await fetch('/api/subagent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({agent,prompt})});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'Subagent dispatch failed');
+    input.value='';
+    $('message').textContent=`Dispatched ${agent} background job ${(data.job?.jobId||'').slice(0,8)}`;
+    await refresh();
+  }catch(err){$('message').textContent=err.message;}
+  finally{btn.disabled=false;btn.textContent='🚀 Dispatch';}
+});
+</script><script src="/dashboard-enhancements.js"></script><script src="/hq-dashboard.js"></script></body></html>

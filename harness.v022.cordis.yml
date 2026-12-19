@@ -1,0 +1,56 @@
+# Cordis 4.1 (DeepSeek Harness v0.2.2-rc.5) prebuilt tool-harness composition.
+# Combines Docker-confined bash/ripgrep, jailed filesystem, TypeScript/JS LSP, and @computer-mcp/dsh-plugin.
+- name: '@deepseek-ai/dsh-system-prompt'
+- name: '@deepseek-ai/dsh-tools'
+- name: '@deepseek-ai/dsh-tool-executor-native'
+- name: './harness-working-directory.mjs'
+- name: '@deepseek-ai/dsh-shell-env'
+- name: './src/platform/docker-shell.mjs'
+- name: '@deepseek-ai/dsh-jobs-local'
+- name: '@deepseek-ai/dsh-tool-jobs'
+- name: '@deepseek-ai/dsh-tool-bash'
+- name: './workspace-fs.mjs'
+  config:
+    cwd: !!js process.env.WORKSPACE_ROOT
+- name: '@deepseek-ai/dsh-tool-fs'
+  config:
+    applyPatch: false
+- name: './harness-discovery.mjs'
+- id: docker-search-group
+  name: cordis:group
+  group: true
+  isolate:
+    subprocess: true
+  config:
+    - name: './src/ide/search-subprocess.mjs'
+    - name: '@deepseek-ai/dsh-tool-fs-search'
+      config:
+        sampleOverCapGlobResults: false
+- id: lsp-group
+  name: cordis:group
+  group: true
+  disabled: !!js "!process.env.BRIDGE_TS_LS_CLI"
+  isolate:
+    subprocess: true
+  config:
+    - name: '@deepseek-ai/dsh-subprocess-local'
+    - name: '@deepseek-ai/dsh-lsp'
+    - name: '@deepseek-ai/dsh-lsp-stdio'
+      config:
+        servers:
+          typescript:
+            command: !!js process.execPath
+            args: !!js "[process.env.BRIDGE_TS_LS_CLI, '--stdio']"
+            extensionToLanguage:
+              '.ts': typescript
+              '.tsx': typescriptreact
+              '.mts': typescript
+              '.cts': typescript
+              '.js': javascript
+              '.jsx': javascriptreact
+              '.mjs': javascript
+              '.cjs': javascript
+    - name: '@deepseek-ai/dsh-tool-lsp'
+- name: './computer-mcp-cordis-plugin.mjs'
+- name: './src/security/owner-gate.mjs'
+- name: './perf-tool.mjs'

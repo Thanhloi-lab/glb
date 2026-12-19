@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Computer MCP — Silent Virtual Desktop &amp; Second-Screen Cloud Swarm</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #1a2234;
+      --border: #2a364f;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --accent-green: #22c55e;
+      --accent-amber: #f59e0b;
+      --accent-blue: #38bdf8;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+    .shell {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 18px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #ffffff;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-green);
+    }
+    .dot.offline { background: #ef4444; }
+    .dot.warn { background: var(--accent-amber); }
+
+    button.btn-primary {
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #ffffff;
+      border-radius: 10px;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 16px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    button.btn-secondary {
+      background: #000000;
+      color: #ffffff;
+      border: 2px solid #ffffff;
+      border-radius: 10px;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 16px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    button.btn-primary:hover, button.btn-secondary:hover { opacity: 0.88; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .controls-panel {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .panel-card h2 {
+      margin: 0 0 8px;
+      font-size: 1.02rem;
+      color: #ffffff;
+    }
+    .panel-card .sub {
+      margin: 0 0 14px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    input[type="text"], textarea, select {
+      background: #090d16;
+      color: #ffffff;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      min-height: 44px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 82px;
+      resize: vertical;
+    }
+    .flex-1 { flex: 1 1 160px; }
+
+    .cctv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+      gap: 16px;
+    }
+    .slot-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .slot-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .slot-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #ffffff;
+    }
+    .tier-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #1e293b;
+      border: 1px solid #64748b;
+      color: #ffffff;
+    }
+    .viewport-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+    .viewport-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .slot-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .toast-log {
+      margin-top: 16px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+      max-height: 160px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Silent Cloud Swarm Sandbox (Carbon + Parallel Hydrogen)</h1>
+        <p>Isolated Win32 Virtual Desktop (<code>WinSta0\ComputerMCP_Sandbox</code>) &amp; Non-Activating Second-Screen Orchestrator</p>
+      </div>
+      <div class="status-strip">
+        <span class="badge"><span id="online-dot" class="dot"></span><span id="online-label">Sandbox Ready</span></span>
+        <span class="badge" id="desktop-badge">Desktop: WinSta0\ComputerMCP_Sandbox</span>
+        <span class="badge" id="monitor-badge">Monitors: 1 detected</span>
+      </div>
+    </header>
+
+    <section class="controls-panel" aria-label="Sandbox Mode and Swarm Dispatch Controls">
+      <div class="panel-card">
+        <h2>1. Silent Placement Environment</h2>
+        <p class="sub">Run Chrome completely hidden on an OS kernel virtual desktop (zero taskbar or screen intrusion), tile across a 2nd monitor, or open once to sign in.</p>
+        <div class="btn-row">
+          <button type="button" class="btn-primary" id="btn-mode-hidden">Silent Virtual Desktop</button>
+          <button type="button" class="btn-secondary" id="btn-mode-second">Second Screen Grid</button>
+          <button type="button" class="btn-secondary" id="btn-mode-login">1-Time Google Login</button>
+          <button type="button" class="btn-secondary" id="btn-stop-sandbox">Stop</button>
+        </div>
+        <div class="form-row">
+          <label for="worker-count-select" style="display:flex;align-items:center;font-size:.84rem;color:#cbd5e1;">Parallel Hydrogen Windows:</label>
+          <select id="worker-count-select" aria-label="Number of parallel Hydrogen worker windows">
+            <option value="1">1 Hydrogen Executor</option>
+            <option value="2" selected>2 Hydrogen Executors</option>
+            <option value="3">3 Hydrogen Executors</option>
+          </select>
+          <button type="button" class="btn-secondary" id="btn-refresh-shots">Refresh Live Feeds</button>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <h2>2. Carbon Planner &rarr; Parallel Hydrogen Swarm</h2>
+        <p class="sub">Carbon decomposes your goal into disjoint lanes, parallel Hydrogen windows execute &amp; pass local tests, then Carbon verifies.</p>
+        <textarea id="swarm-goal-input" aria-label="Swarm orchestration goal" placeholder="Describe multi-file engineering or automation goal (Carbon plans &amp; verifies; parallel Hydrogen windows execute simultaneously)..."></textarea>
+        <div class="form-row">
+          <input type="text" id="swarm-connectors-input" class="flex-1" aria-label="Target MCP connectors" value="Local MCP" placeholder="Connectors (e.g. Local MCP, Local MCP 2)" />
+          <button type="button" class="btn-primary" id="btn-dispatch-swarm">Launch Silent Swarm</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="cctv-grid" id="slots-grid" aria-label="Live Virtual Desktop Agent Viewports"></section>
+
+    <section class="toast-log" id="event-log" aria-live="polite">[SwarmSandbox] Ready. Click "Silent Virtual Desktop" to boot isolated Carbon + Hydrogen windows invisibly.</section>
+  </main>
+
+  <script>
+    (function () {
+      const SLOTS = [
+        { slotId: 'architect', label: 'Architect Window', tier: 'Carbon (Planner / Judge)' },
+        { slotId: 'worker-1', label: 'Executor Window 1', tier: 'Hydrogen (Fast Worker)' },
+        { slotId: 'worker-2', label: 'Executor Window 2', tier: 'Hydrogen (Fast Worker)' },
+        { slotId: 'worker-3', label: 'Executor Window 3', tier: 'Hydrogen (Fast Worker)' }
+      ];
+      const isStaticPreview = location.pathname.endsWith('.html') && !new URLSearchParams(location.search).get('live');
+      const gridEl = document.getElementById('slots-grid');
+      const logEl = document.getElementById('event-log');
+      const slotViewports = new Map();
+
+      function escapeXml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&apos;');
+      }
+
+      function setSlotMetaSafe(metaEl, leftText, rightText) {
+        if (!metaEl) return;
+        const s1 = document.createElement('span');
+        s1.textContent = leftText;
+        const s2 = document.createElement('span');
+        s2.textContent = rightText;
+        metaEl.replaceChildren(s1, s2);
+      }
+
+      function logLine(msg) {
+        const ts = new Date().toLocaleTimeString();
+        logEl.textContent = `[${ts}] ${msg}\n` + logEl.textContent.slice(0, 2400);
+      }
+
+      function makePlaceholderDataUri(slot, statusText, visText) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+          <rect width="640" height="400" fill="#090e1a"/>
+          <rect x="18" y="18" width="604" height="52" rx="10" fill="#131c2e" stroke="#2b3a55"/>
+          <circle cx="42" cy="44" r="7" fill="#22c55e"/>
+          <text x="60" y="49" fill="#f8fafc" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">${escapeXml(slot.label)} — ${escapeXml(slot.tier)}</text>
+          <rect x="18" y="86" width="604" height="232" rx="10" fill="#0f172a" stroke="#1e293b"/>
+          <text x="38" y="126" fill="#38bdf8" font-family="Consolas, monospace" font-size="14">WinSta0\\ComputerMCP_Sandbox (0 Screen Intrusion)</text>
+          <text x="38" y="158" fill="#e2e8f0" font-family="Consolas, monospace" font-size="14">visibilityState: "${escapeXml(visText)}" | 60Hz Layout Active</text>
+          <text x="38" y="190" fill="#cbd5e1" font-family="Consolas, monospace" font-size="13">Status: ${escapeXml(statusText)}</text>
+          <rect x="38" y="246" width="564" height="48" rx="8" fill="#172136" stroke="#334155"/>
+          <text x="54" y="275" fill="#cbd5e1" font-family="Segoe UI, sans-serif" font-size="14">@Local MCP attached — Ready for silent prompt dispatch</text>
+          <text x="18" y="352" fill="#94a3b8" font-family="Segoe UI, sans-serif" font-size="13">Click anywhere on live feed to forward mouse click into hidden virtual window</text>
+        </svg>`;
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+
+      function buildCards() {
+        gridEl.replaceChildren();
+        for (const slot of SLOTS) {
+          const card = document.createElement('article');
+          card.className = 'slot-card';
+          card.dataset.slot = slot.slotId;
+
+          const head = document.createElement('div');
+          head.className = 'slot-head';
+          const title = document.createElement('span');
+          title.className = 'slot-title';
+          title.textContent = slot.label;
+          const pill = document.createElement('span');
+          pill.className = 'tier-pill';
+          pill.id = `pill-${slot.slotId}`;
+          pill.textContent = slot.tier;
+          head.append(title, pill);
+
+          const wrap = document.createElement('div');
+          wrap.className = 'viewport-wrap';
+          const img = document.createElement('img');
+          img.id = `img-${slot.slotId}`;
+          img.alt = `${slot.label} live virtual desktop viewport`;
+          img.src = makePlaceholderDataUri(slot, 'Standby (Click Silent Virtual Desktop to boot)', 'visible');
+          wrap.appendChild(img);
+
+          wrap.addEventListener('click', async (ev) => {
+            if (isStaticPreview) return;
+            const rect = wrap.getBoundingClientRect();
+            const vp = slotViewports.get(slot.slotId) || { width: 1280, height: 860 };
+            const x = Math.round(((ev.clientX - rect.left) / Math.max(1, rect.width)) * vp.width);
+            const y = Math.round(((ev.clientY - rect.top) / Math.max(1, rect.height)) * vp.height);
+            try {
+              await fetch('/api/swarm-sandbox/input', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ slotId: slot.slotId, type: 'click', x, y })
+              });
+              logLine(`Forwarded click (${x}, ${y}) -> ${slot.slotId}`);
+              setTimeout(() => refreshSingleShot(slot.slotId), 350);
+            } catch (e) {
+              logLine(`Click error on ${slot.slotId}: ${e.message}`);
+            }
+          });
+
+          const meta = document.createElement('div');
+          meta.className = 'slot-meta';
+          meta.id = `meta-${slot.slotId}`;
+          setSlotMetaSafe(meta, 'State: Standby', 'Model: Auto-Pin');
+
+          const row = document.createElement('div');
+          row.className = 'form-row';
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'flex-1';
+          inp.placeholder = `Prompt for ${slot.slotId}...`;
+          inp.setAttribute('aria-label', `Prompt for ${slot.label}`);
+          const sendBtn = document.createElement('button');
+          sendBtn.type = 'button';
+          sendBtn.className = 'btn-primary';
+          sendBtn.textContent = 'Send';
+
+          const resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.className = 'btn-secondary';
+          resetBtn.textContent = 'Reset';
+          resetBtn.title = `Start a clean New Chat and purge memory caches in ${slot.label}`;
+
+          const submitPrompt = async () => {
+            const val = inp.value.trim();
+            if (!val || isStaticPreview) return;
+            inp.value = '';
+            const tier = slot.slotId === 'architect' ? 'carbon' : 'hydrogen';
+            const conns = document.getElementById('swarm-connectors-input').value.split(',').map(s => s.trim()).filter(Boolean);
+            logLine(`Dispatching (${tier}) prompt -> ${slot.slotId}...`);
+            const res = await fetch('/api/swarm-sandbox/rpc', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slotId: slot.slotId, action: 'dispatch_prompt', tier, prompt: val, connectors: conns })
+            }).then(r => r.json()).catch(e => ({ ok: false, error: e.message }));
+            logLine(`${slot.slotId} dispatch result: ${JSON.stringify(res)}`);
+            setTimeout(() => refreshSingleShot(slot.slotId), 600);
+          };
+
+          sendBtn.addEventListener('click', submitPrompt);
+          inp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              void submitPrompt();
+            }
+          });
+          resetBtn.addEventListener('click', async () => {
+            if (isStaticPreview) return;
+            const res = await fetch('/api/swarm-sandbox/rpc', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slotId: slot.slotId, action: 'new_chat' })
+            }).then(r => r.json()).catch(e => ({ ok: false, error: e.message }));
+            logLine(`${slot.slotId} reset new chat: ${JSON.stringify(res)}`);
+            setTimeout(() => refreshSingleShot(slot.slotId), 600);
+          });
+
+          row.append(inp, sendBtn, resetBtn);
+          card.append(head, wrap, meta, row);
+          gridEl.appendChild(card);
+        }
+      }
+
+      async function refreshSingleShot(slotId) {
+        if (isStaticPreview || document.hidden) return;
+        try {
+          const r = await fetch(`/api/swarm-sandbox/screenshot?slot=${encodeURIComponent(slotId)}&quality=62`);
+          if (!r.ok) return;
+          const d = await r.json();
+          if (d.ok && d.base64) {
+            const img = document.getElementById(`img-${slotId}`);
+            if (img) img.src = `data:${d.mimeType || 'image/jpeg'};base64,${d.base64}`;
+            if (d.viewport) slotViewports.set(slotId, d.viewport);
+          }
+        } catch {}
+      }
+
+      async function refreshStatusAndShots(includeShots = false) {
+        if (isStaticPreview) {
+          for (const slot of SLOTS) {
+            const img = document.getElementById(`img-${slot.slotId}`);
+            if (img) img.src = makePlaceholderDataUri(slot, 'ONLINE — Isolated Top-Level Chrome Window', 'visible');
+            setSlotMetaSafe(document.getElementById(`meta-${slot.slotId}`), 'State: Ready (0 Throttling)', 'Desktop: WinSta0\\ComputerMCP_Sandbox');
+          }
+          return;
+        }
+        if (document.hidden) return;
+        try {
+          const r = await fetch('/api/swarm-sandbox/status');
+          if (!r.ok) return;
+          const st = await r.json();
+          const dot = document.getElementById('online-dot');
+          const lbl = document.getElementById('online-label');
+          dot.className = 'dot' + (st.online ? '' : ' offline');
+          lbl.textContent = st.online ? `Online (${st.mode})` : 'Sandbox Stopped';
+          document.getElementById('desktop-badge').textContent = `Desktop: ${st.desktop}`;
+          document.getElementById('monitor-badge').textContent = `Monitors: ${(st.monitors || []).length} (${st.hasSecondMonitor ? '2nd Screen Ready' : 'Single Screen'})`;
+
+          for (const s of (st.slots || [])) {
+            const stateLabel = !s.online ? 'Offline' : (s.needsLogin ? 'Needs Google Login' : (s.generating ? 'Generating...' : 'Ready'));
+            setSlotMetaSafe(document.getElementById(`meta-${s.slotId}`), `State: ${stateLabel}`, `Model: ${s.activeModel || s.tier}`);
+            if (includeShots && s.online) {
+              void refreshSingleShot(s.slotId);
+            }
+          }
+        } catch {}
+      }
+
+      async function switchMode(mode) {
+        if (isStaticPreview) return;
+        const workers = Number(document.getElementById('worker-count-select').value || 2);
+        logLine(`Switching sandbox to mode="${mode}" with ${workers} parallel Hydrogen window(s)...`);
+        const r = await fetch('/api/swarm-sandbox/switch-mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode, workerCount: workers })
+        }).then(x => x.json()).catch(e => ({ ok: false, error: e.message }));
+        if (r.fallbackReason) logLine(`Note: ${r.fallbackReason}`);
+        logLine(`Mode active: ${r.mode || mode} on ${r.desktop || 'WinSta0'}`);
+        await refreshStatusAndShots(true);
+      }
+
+      document.getElementById('btn-mode-hidden').addEventListener('click', () => switchMode('hidden_desktop'));
+      document.getElementById('btn-mode-second').addEventListener('click', () => switchMode('second_screen'));
+      document.getElementById('btn-mode-login').addEventListener('click', () => switchMode('setup_login'));
+      document.getElementById('btn-stop-sandbox').addEventListener('click', async () => {
+        if (isStaticPreview) return;
+        await fetch('/api/swarm-sandbox/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        logLine('Sandbox Chrome stopped cleanly.');
+        await refreshStatusAndShots(false);
+      });
+      document.getElementById('btn-refresh-shots').addEventListener('click', () => refreshStatusAndShots(true));
+      document.getElementById('btn-dispatch-swarm').addEventListener('click', async () => {
+        if (isStaticPreview) return;
+        const goal = document.getElementById('swarm-goal-input').value.trim();
+        if (!goal) { logLine('Enter a swarm goal first.'); return; }
+        const conns = document.getElementById('swarm-connectors-input').value.split(',').map(s => s.trim()).filter(Boolean);
+        logLine(`Launching Carbon -> Parallel Hydrogen Swarm for: "${goal.slice(0, 90)}"...`);
+        const r = await fetch('/api/swarm-sandbox/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ goal, connectors: conns, background: true })
+        }).then(x => x.json()).catch(e => ({ ok: false, error: e.message }));
+        logLine(`Swarm accepted: ${JSON.stringify(r)}`);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !isStaticPreview) void refreshStatusAndShots(true);
+      });
+
+      buildCards();
+      void refreshStatusAndShots(true);
+      if (!isStaticPreview) {
+        setInterval(() => refreshStatusAndShots(true), 4500);
+      }
+    })();
+  </script>
+</body>
+</html>

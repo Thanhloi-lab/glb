@@ -1,0 +1,9 @@
+node_modules
+.git
+.agents
+logs
+workspace
+*.log
+*.zip
+*.exe
+.env

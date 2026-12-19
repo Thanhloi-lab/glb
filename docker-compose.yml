@@ -1,0 +1,28 @@
+services:
+  glb:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gemini-local-bridge:local
+    ports:
+      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - ./workspace:/workspace
+    environment:
+      WORKSPACE_ROOT: /workspace
+      BRIDGE_BIND_HOST: "0.0.0.0"
+      GUI_BIND_HOST: "0.0.0.0"
+      TUNNEL_PROVIDER: "auto"
+    restart: unless-stopped
+
+  sandbox:
+    build:
+      context: ./sandbox-image
+      dockerfile: Dockerfile
+    image: computer-mcp-sandbox:local
+    working_dir: /workspace
+    user: "1000:1000"
+    network_mode: "none"
+    mem_limit: 2g
+    command: ["sleep", "infinity"]

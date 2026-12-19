@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gemini Local Bridge (GLB) Auto-Pilot</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 340px;
+      padding: 16px;
+      background: #0b1120;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .hdr {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .hdr img {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .hdr-title {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.25;
+      color: #ffffff;
+    }
+    .hdr-sub {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .status-box {
+      margin: 12px 0;
+      padding: 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .row + .row { margin-top: 6px; }
+    .lbl { color: #94a3b8; font-weight: 600; }
+    .val { color: #ffffff; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
+    .pill-ok { color: #4ade80; }
+    .pill-warn { color: #fbbf24; }
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    button {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    button.btn-primary {
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #ffffff;
+    }
+    button.btn-secondary {
+      background: #000000;
+      color: #ffffff;
+      border: 1.5px solid #ffffff;
+    }
+    .note {
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      text-align: center;
+      min-height: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <img src="icons/icon48.png" alt="MCP Icon">
+    <div>
+      <div class="hdr-title">GLB Auto-Pilot v7.7.4</div>
+      <div class="hdr-sub">Gemini Local Bridge • Lean Memory Engine</div>
+    </div>
+  </div>
+  <div class="status-box">
+    <div class="row">
+      <span class="lbl">Local Bridge</span>
+      <span id="bridge-state" class="val">Checking…</span>
+    </div>
+    <div class="row">
+      <span class="lbl">Gemini Tab</span>
+      <span id="tab-state" class="val">Checking…</span>
+    </div>
+    <div class="row">
+      <span class="lbl">Attached Cards</span>
+      <span id="cards-state" class="val">—</span>
+    </div>
+  </div>
+  <div class="actions">
+    <button id="btn-activate" type="button" class="btn-primary">▶ Activate / Open Gemini</button>
+    <button id="btn-tag" type="button" class="btn-secondary">⚡ Insert @Local MCP Card</button>
+    <button id="btn-cleanse" type="button" class="btn-secondary">🧹 Cleanse Tab Memory</button>
+    <button id="btn-pause" type="button" class="btn-secondary">⏸ Pause Auto-Pilot</button>
+  </div>
+  <div id="msg" class="note">Strictly 1 real card per MCP • Zero plain-text spam</div>
+  <script src="popup.js"></script>
+</body>
+</html>
