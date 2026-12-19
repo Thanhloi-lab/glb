@@ -8,6 +8,8 @@
 
 **MIT Licensed · Single runtime npm dependency (`@modelcontextprotocol/sdk`) · Windows, macOS & Linux**
 
+[English](#quick-start-4-steps-to-connect-gemini) · [🇻🇳 Tiếng Việt](#-hướng-dẫn-sử-dụng-tiếng-việt)
+
 ---
 
 ## Quick Start: 4 Steps to Connect Gemini
@@ -166,6 +168,91 @@ docker compose up -d --build glb   # Run GLB + bundled cloudflared in Docker
 ```
 
 See [`SETUP.md`](./SETUP.md) for a quick configuration checklist and [`env.example`](./env.example) for all environment variables.
+
+## 🇻🇳 Hướng dẫn sử dụng (Tiếng Việt)
+
+> **Lưu ý quan trọng nhất:** Khi chat với Gemini, bạn **bắt buộc phải gắn thẻ MCP** (ví dụ `@Local MCP` hoặc đúng tên connector bạn đã đặt) trong tin nhắn nếu muốn Gemini **đọc, ghi, sửa file hoặc chạy lệnh** tại workspace trên máy tính. Nếu không có thẻ `@...`, Gemini sẽ chỉ trả lời bình thường và **không truy cập** vào máy của bạn.
+
+### 1. Chạy GLB
+
+**Cách 1 — Dùng Docker (Khuyên dùng, không cần cài thêm trên máy)**
+Container đã tích hợp sẵn Node 22, Python 3, `git`, `ripgrep` và **Cloudflare `cloudflared`** (`amd64` / `arm64`). Khi chạy, hệ thống tự động tạo link `https://*.trycloudflare.com` công khai mà không cần đăng nhập tài khoản Cloudflare.
+
+```bash
+git clone https://github.com/drfox2025/glb.git
+cd glb
+docker compose up -d --build glb
+```
+
+- Nếu chỉ muốn dùng nội bộ (không tạo link public): thêm `TUNNEL_PROVIDER=local`.
+- Nếu không muốn đóng gói `cloudflared`: build với `--build-arg INSTALL_CLOUDFLARED=0`.
+
+**Cách 2 — Chạy trực tiếp bằng Node.js 20+**
+Docker là tùy chọn (nếu không bật Docker, GLB tự chạy chế độ Host-Lite). Để lấy HTTPS công khai ngoài Docker, hãy cài **Cloudflare `cloudflared`** (`winget install Cloudflare.cloudflared` / `brew install cloudflared`) hoặc **Tailscale Funnel**.
+
+```bash
+npm install
+npm run doctor      # kiểm tra nhanh Node, SDK, Docker, tunnel & harness
+npm run quickstart  # chạy bridge (:8787) + dashboard (:8788) và mở trình duyệt
+```
+
+Hoặc mở bằng file 1-click: `Start-Gemini-Local-Bridge.bat` (Windows) · `Start-Gemini-Local-Bridge.command` (macOS) · `./start.sh` (Linux).
+
+---
+
+### 2. Lấy URL và kết nối với Gemini Web
+
+1. Mở HQ Dashboard tại **`http://127.0.0.1:8788`** (hoặc xem log bằng `docker compose logs -f glb`, trong đó secret luôn được ẩn để đảm bảo an toàn).
+2. Tại mục **Cloud connector setup**, bấm **`Copy Complete URL`** (hoặc nút **`🔗 Copy MCP URL`** trên thanh tiêu đề).
+   - URL có dạng: `https://<ten-mien-tunnel>/mcp/<MA_BI_MAT_256_BIT>`
+   - Nếu công cụ của bạn tách riêng địa chỉ và mật khẩu, dùng **Option 2: Base URL + Password** (`Copy Base URL` + `Show` / `Copy Secret`).
+   - **Không chia sẻ URL đầy đủ này** cho người khác vì đây là chìa khóa truy cập workspace của bạn.
+3. Vào **`gemini.google.com`** → thêm một Custom MCP Connector (đặt tên ví dụ **`Local MCP`** hoặc **`GLB`**) → dán URL vừa copy (không có dấu `/` ở cuối).
+
+---
+
+### 3. Sử dụng với Gemini (Bắt buộc gắn thẻ `@MCP`)
+
+Luôn đặt thẻ **`@Local MCP`** (đúng tên bạn đã đặt khi kết nối) trong yêu cầu mỗi khi cần thao tác trên máy:
+
+- ✅ **Đúng (Gemini sẽ thao tác trực tiếp trên workspace):**
+  - `@Local MCP liệt kê các file trong workspace và tóm tắt file README.md`
+  - `@Local MCP sửa lỗi hàm xử lý URL trong src/server.mjs rồi chạy npm test`
+- ❌ **Chưa gắn thẻ (Gemini không đọc/ghi file local):**
+  - `tóm tắt file README.md trong máy tôi`
+
+**Chọn chế độ chạy trên Gemini (Chat Mode vs Task Mode):**
+- **Chat Mode (`One-Shot` / `Interactive`):** phù hợp hỏi đáp nhanh, đọc file, review code, sửa nhỏ 1 file hoặc chạy lệnh ngắn.
+- **Task Mode (`Task Mode`):** phù hợp tính năng nhiều file, refactor lớn, vòng lặp build–test–sửa lỗi và các tác vụ chạy lâu (`>28 giây` tự động chạy nền, theo dõi log trực tiếp, lưu **`Task plan`** và checkpoint để không mất ngữ cảnh).
+
+---
+
+### 4. Quản lý HQ Dashboard (`http://127.0.0.1:8788`)
+
+Dashboard **`Gemini Local Bridge (GLB) HQ`** là nơi điều khiển toàn bộ dự án, quyền truy cập và theo dõi hệ thống:
+
+- **Kết nối & bảo mật:** Copy URL kết nối (**`Copy Complete URL`**), hoặc tạo lại khóa mới tại **`🔐 Credentials`** / **`Generate 24/7 Key`** (nếu đổi khóa, nhớ cập nhật lại URL bên Gemini).
+- **Quản lý thư mục dự án (`Manage Projects`):** Bấm **`+ Add Project`** để thêm workspace mới, **`Switch Target`** để đổi dự án đang hoạt động, và **`Save directories`** để lưu.
+- **Giám sát hệ thống:** Chuyển nhanh giữa các mục **`Servers`**, **`Projects`**, **`Connections`**, **`Windows`**, **`Logs`**, và **`Gallery`**.
+- **Theo dõi công việc dài:** Thêm/xem checklist trong **`Task plan`** (**`+ Add Task`**), đặt lại bộ đếm với **`Reset Meter`**, hoặc xuất tóm tắt ngữ cảnh qua **`Copy Handoff Brief`**.
+- **Điều khiển runtime:** Áp dụng thay đổi không làm rớt kết nối (**`Save settings (Zero-Drop)`** / **`Apply Live Controls`**), nạp nóng code (**`⚡ Hot Reload Runtime`**), hoặc khởi động lại (**`Restart Server`**).
+- **Dùng nhanh qua terminal:** `npm run hq -- status` · `npm run hq -- issues --since 1h` · `npm run hq -- audit`.
+
+---
+
+### 5. Cài và dùng Chrome Extension (`Gemini Local Bridge Auto-Pilot`)
+
+Tiện ích mở rộng **`Gemini Local Bridge Auto-Pilot (GLB)`** (Manifest V3, nằm trong thư mục `chrome-extension/`) là tùy chọn rất nên cài nếu bạn hay chạy tác vụ dài trên Gemini Web:
+
+1. Mở Chrome và truy cập **`chrome://extensions`**.
+2. Bật công tắc **Developer mode** (Chế độ dành cho nhà phát triển) ở góc trên bên phải.
+3. Bấm **Load unpacked** (Tải tiện ích đã giải nén) và chọn thư mục **`chrome-extension/`** bên trong repo `glb`.
+4. **Tính năng chính khi dùng kèm Gemini Web:**
+   - **Auto-Pilot wakeup:** tự động đánh thức tab Gemini khi các job chạy nền hoàn tất.
+   - **Always-Allow helper:** hỗ trợ giữ luồng thực thi mượt mà khi bạn chạy nhiều bước.
+   - **Inline local media:** xem trực tiếp ảnh, video và mô hình 3D `.glb` từ workspace ngay trong khung chat Gemini.
+
+---
 
 ## License
 
