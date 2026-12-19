@@ -30,6 +30,7 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
   - Làm mới nút nổi kéo thả trên `gemini.google.com`: thay ký hiệu `AP` / `▶ N1` bằng nhãn tiếng Việt rõ ràng (**`Tự động`** / **`Tạm dừng`** / **`Đang chạy`**, nút **`▶ Chạy tiếp`** / **`▶ Bật lại`**) và hộp thoại xác nhận tiếng Việt.
 
 ### Sửa lỗi (Fixed)
+- **Đăng ký `git`, `npm`, `npx`, `rg`, `python3` vào `hostExecutables` (`src/bridge/bridge-schemas.mjs`):** Khắc phục lỗi `Absolute executable path required` và `Executable must be a registered hostExecutable or inside an active workspace` khi Gemini Web gọi trực tiếp các lệnh lập trình này trong Docker Host-Lite mode.
 - **Sửa lỗi HTTP 500 tại `GET /api/bookmarklet` (`gui-server.mjs`):** Trả về `200 { ok: false, bookmarklet: '', reason: 'unavailable' }` khi file bookmarklet không tồn tại trên ổ đĩa thay vì ném lỗi 500.
 - **Sửa lỗi nút chuyển chế độ thực thi (`public/index.html`, `public/hq-dashboard.js`):** Đồng bộ thuộc tính nút chọn chế độ (`task_mode` / `one_shot` / `interactive`) với API `POST /api/pdca`.
 - **Sửa trạng thái con trỏ nút vô hiệu hóa trong Popup Extension (`chrome-extension/popup.html`):** Đổi `cursor: wait` sang `cursor: not-allowed` cho các nút `disabled`.
@@ -47,6 +48,7 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
 - `CHANGELOG.md` *(mới)*
 - `docker-compose.yml`
 - `gui-server.mjs`
+- `src/bridge/bridge-schemas.mjs`
 - `public/index.html`
 - `public/hq-dashboard.css`
 - `public/hq-dashboard.js`

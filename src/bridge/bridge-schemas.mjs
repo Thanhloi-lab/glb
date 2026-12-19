@@ -135,6 +135,11 @@ export const detectPythonScriptExecutable=(scriptName,envOverride)=>{
 };
 export const hostExecutables=Object.freeze({
   node:process.execPath,
+  git:resolveCliExecutable(process.env.GIT_BIN,'git',[String.raw`C:\Program Files\Git\cmd\git.exe`,String.raw`C:\Program Files\Git\bin\git.exe`,'/usr/bin/git','/usr/local/bin/git']),
+  npm:process.platform==='win32'?resolveCliExecutable(process.env.NPM_BIN,'npm',[String.raw`C:\Program Files\nodejs\npm.cmd`]):resolveCliExecutable(process.env.NPM_BIN,'npm',['/usr/local/bin/npm','/usr/bin/npm']),
+  npx:process.platform==='win32'?resolveCliExecutable(process.env.NPX_BIN,'npx',[String.raw`C:\Program Files\nodejs\npx.cmd`]):resolveCliExecutable(process.env.NPX_BIN,'npx',['/usr/local/bin/npx','/usr/bin/npx']),
+  rg:resolveCliExecutable(process.env.RG_BIN,'rg',[path.join(userLocalAppData,'Microsoft','WinGet','Links','rg.exe'),'/usr/bin/rg','/usr/local/bin/rg']),
+  python3:detectPythonExecutable(),
   agy:resolveCliExecutable(process.env.AGY_BIN,'agy',[defaultAgyExecutable,path.join(userLocalAppData,'agy','bin','agy.exe'),String.raw`C:\Users\Public\AppData\Local\agy\bin\agy.exe`]),
   antigravity:resolveCliExecutable(process.env.AGY_BIN,'agy',[defaultAgyExecutable,path.join(userLocalAppData,'agy','bin','agy.exe'),String.raw`C:\Users\Public\AppData\Local\agy\bin\agy.exe`]),
   codex:resolveCliExecutable(process.env.CODEX_BIN,'codex',[defaultCodexExecutable,path.join(os.homedir(),'.local','bin','codex.exe'),String.raw`C:\Users\Public\.local\bin\codex.exe`]),
