@@ -106,13 +106,15 @@ export const detectPythonExecutable=()=>{
     String.raw`C:\Python314\python.exe`,
     String.raw`C:\Python313\python.exe`,
     String.raw`C:\Python312\python.exe`,
+    String.raw`C:\Python311\python.exe`,
     path.join(userLocalAppData,'Programs','Python','Python314','python.exe'),
     path.join(userLocalAppData,'Programs','Python','Python313','python.exe'),
     path.join(userLocalAppData,'Programs','Python','Python312','python.exe'),
+    path.join(userLocalAppData,'Programs','Python','Python311','python.exe'),
     String.raw`C:\Users\Public\AppData\Local\Programs\Python\Python312\python.exe`
   ].filter(Boolean);
   for(const c of candidates){try{if(fsSync.statSync(c).isFile())return c;}catch{}}
-  return String.raw`C:\Python314\python.exe`;
+  return resolveCliExecutable(process.env.PYTHON_BIN,'python',[String.raw`C:\Python314\python.exe`]);
 };
 export const detectPythonScriptExecutable=(scriptName,envOverride)=>{
   if(process.platform!=='win32'){
