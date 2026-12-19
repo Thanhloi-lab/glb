@@ -30,8 +30,8 @@ Choose whichever setup fits your environment best.
 The included `Dockerfile` bundles Node 22, Python 3, `git`, `ripgrep`, and **Cloudflare `cloudflared`** (`amd64` / `arm64`). With `TUNNEL_PROVIDER=auto` (the default), starting the container automatically brings up a live public `https://*.trycloudflare.com` endpoint for Gemini Web without installing anything else on your host.
 
 ```bash
-git clone https://github.com/drfox2025/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/drfox2025/glb.git
+cd glb
 docker compose up -d --build glb
 ```
 
