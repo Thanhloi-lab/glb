@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="./assets/logo/gemini-local-bridge-horizontal.svg" alt="Gemini Local Bridge (GLB)" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/logo/gemini-local-bridge-horizontal-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/logo/gemini-local-bridge-horizontal-light.svg">
+    <img src="./assets/logo/gemini-local-bridge-horizontal-dark.svg" alt="Gemini Local Bridge (GLB)" width="100%">
+  </picture>
 </p>
 
 # Gemini Local Bridge (GLB)
