@@ -1,43 +1,75 @@
-# Computer MCP — Clean Project Architecture (`ARCHITECTURE.md`)
+# Gemini Local Bridge (GLB) — Modular Architecture (`ARCHITECTURE.md`)
 
-Synchronized across **`NODE-PRIMARY` (`@Local MCP`)** and **`NODE-PEER-2` (`@Local MCP 2`)** with **Jev Notary Ed25519** cryptographic gate enforcement.
+Single-dependency (`@modelcontextprotocol/sdk`) local MCP bridge connecting **Gemini Web** (`gemini.google.com`) and local coding agents to your Windows/Docker workspace with strict path-jail security, token-efficient MCP tool profiles, inline 3D/image inspection, Windows control, and pluggable subagent harnesses.
 
-## 1. Directory Taxonomy
+## 1. Directory Structure
 
 ```text
-Computer MCP/
-├── [Root Core Runtime]          # Boot entrypoints, MCP HTTP/SSE bridge, IDE/DSH/OS drivers, & Jev gate (~85 files)
-├── benchmarks/                  # Cloud Gemini vs. Antigravity FluxLedger benchmark suite & telemetry
-├── chrome-extension/            # Gemini Auto-Pilot & inline studio media Chrome MV3 extension
-├── Gemini-AutoPilot-Chrome-Plugin/ # Packaged Chrome extension mirror for diBridge distribution
-├── cmd/                         # Go native supervisor source (`cmd/runner` -> `ComputerMCP.exe`) & CLI shims
-├── docs/                        # Architecture catalog (`FILE_ROLES_AND_STRUCTURE.md`), guides & `docs/audits/`
-├── launchers/                   # Windows `.bat` / `.cmd` launchers & autostart watchdogs
-├── logs/                        # Rotating supervisor, autostart, and studio logs
-├── phone-mcp/                   # Synchronized Android MCP mirrors (`s22-mcp/`, `note-mcp/`)
-├── projects/                    # Self-contained sibling labs & preserved deliverables (`design_vault/`, `deliverables/`, `games/`, `gba_*`, `SciForge/`, `upgrades/`)
-├── public/                      # Web dashboard UI, mobile `/studio-view` gallery, and Three.js vendor bundles
-├── qwen_studio_models/          # Local Qwen-Image 2.1 LoRA / UNet / ControlNet model cache
-├── qwen_studio_outputs/         # Canonical Qwen Portrait Studio gallery outputs & atomic index (`root_variants/` preserved)
-├── gemini_cloud_images/         # Inbound Cloud Gemini media cache served by `bridge-media.mjs`
-├── studio_outputs/              # General studio upload & thumbnail workspace cache
-├── releases/                    # Signed Android `.apk` packages, extension `.zip` bundles, standalone `.exe` tools & `.crt`
-├── renders/                     # Categorized verification screenshots (`verification/`), `media_showcase/`, `smartcomic_*`, `viking_renders/`
-├── sandbox-image/               # Docker sandbox container `Dockerfile` and `image-lock.json`
-├── scripts/                     # Portable `.zip` builder, Three.js bundler, diBridge builder, smoke harnesses & sync CLIs
-├── skills/                      # Synchronized 32-skill `SKILL.md` library (`local-workspace`, `ponytail`, `visual-eval`, `dual-harness-sync`, etc.)
-├── studio/                      # Self-contained AI creative studios (`studio/qwen/`, `studio/minimax/`, `studio/photomanip-engine/`, `studio/namiko/`)
-└── tests/                       # Unified `node --test` verification suite (`57` suites on NODE-PRIMARY / `45` on NODE-PEER-2)
+glb/
+├── bridge.mjs                     # MCP HTTP/SSE Composition Root & profile-aware tool router
+├── gui-server.mjs                 # HQ Dashboard HTTP server Composition Root (:8788)
+├── launcher.mjs                   # Cross-platform supervisor + Cloudflare/Tailscale/ngrok tunnel
+├── GeminiBridge.exe               # Native Windows system-tray supervisor app (cmd/win-app/Program.cs)
+├── Setup-GeminiBridge.bat         # 1-click Windows installer (scripts/setup-new-pc.ps1)
+├── src/
+│   ├── bridge/
+│   │   ├── bridge-schemas.mjs     # MCP tool schemas & Gemini Cloud schema normalizer
+│   │   ├── batch-speedups.mjs     # Core/cloud_fast schema slimmers & parallel search/exec helpers
+│   │   ├── exec-lifecycle.mjs     # Shared background job settlement & sequential exec tail runner
+│   │   ├── handlers/              # Domain tool handlers split cleanly from callCore:
+│   │   │   ├── fs-handlers.mjs          # list_dir, read_file, read_files, write_file, workspaces
+│   │   │   ├── ide-handlers.mjs         # code_search/def/outline, check_syntax, git_ops, snapshots, verify_artifact
+│   │   │   ├── exec-handlers.mjs        # dsh_exec, dsh_ptc, native_job_*, dsh_task_*
+│   │   │   ├── batch-handler.mjs        # batch_action super-batching orchestrator
+│   │   │   ├── subagent-handlers.mjs    # subagent_exec, harness_skills
+│   │   │   ├── media-vision-handlers.mjs# media_vision (OCR, contact sheets, mounts, sorting)
+│   │   │   └── memory-task-handlers.mjs # workspace_bootstrap, memory_record, task_plan/checkpoint/follow_up/scheduler
+│   │   ├── bridge-fs.mjs          # Path jail, realpath cache, secret-file guards
+│   │   ├── bridge-bootstrap.mjs   # 1-call workspace bootstrap
+│   │   ├── bridge-media.mjs       # Media preview/compression, Range streaming, mobile studio gallery
+│   │   ├── bridge-autopilot.mjs   # Cloud Gemini auto-pilot wakeup & nudge state
+│   │   ├── bridge-studios.mjs     # MCP resource catalog, media annotation persistence, /vendor/ serving
+│   │   ├── bridge-dsh-fallback.mjs# Native fallback when DSH harness is absent
+│   │   └── bridge-mcp-v2.mjs      # MCP protocol negotiation & structured output metadata
+│   ├── gui/                       # Modular HQ Dashboard HTTP route handlers:
+│   │   ├── routes-workspaces.mjs  # /api/workspaces, /api/media-mounts, Docker /api/fs-dirs, /api/browse-folder
+│   │   ├── routes-media.mjs       # /api/media streaming, /vendor/three-studio.bundle.js, autopilot upload/annotate
+│   │   ├── routes-windows.mjs     # /api/hq/overview, /api/hq/logs, /api/hq/gallery, /api/hq/windows/action
+│   │   └── routes-runtime.mjs     # /api/plan, /api/approvals, /api/snapshots, /api/settings, /api/restart, /api/audit
+│   ├── ide/                       # XERJ search/AST, syntax check, git snapshots, daemon, worktrees, pluggable subagents
+│   ├── eval/                      # Vision Engine v2 (vision-worker.py, vision_ocr_views.py), visual-eval, visual-gate, perf
+│   ├── memory/                    # Project memory, PDCA, task-pack, fix-ledger, token-economizer, ambient-delta
+│   ├── mesh/                      # Switchyard router, external LLM providers, HQ controller, gemini-decision, long-task scheduler
+│   ├── platform/                  # Hardened DockerShell, docker-readiness, wincli-sysadmin
+│   ├── infra/                     # local-telemetry (local GPU admission queue + CPU/RAM/GPU probe), dsh-power, funnel-probe, mcp-icon
+│   └── security/                  # Owner approval, DPAPI vault, egress-proxy, http-guard, redact
+├── public/                        # Vietnamese HQ Dashboard (:8788)
+│   ├── index.html                 # Dashboard shell loading /js/app-main.js (ES modules)
+│   ├── hq-dashboard.css           # Dashboard styles
+│   └── js/                        # Modular ES frontend (api-client, tab-home-approvals, tab-projects-docker, tab-logs-tasks, tab-settings-gallery, app-main)
+├── chrome-extension/              # Chrome MV3 Auto-Pilot, @Local MCP Auto-Tag & inline Image/3D Viewer
+│   ├── src/                       # 9 feature source modules (00-core-state.js .. 08-cloud-saver-bootstrap.js)
+│   ├── content.js                 # Built by `npm run build:ext` (scripts/build-extension.mjs, 0 npm deps)
+│   ├── background.js              # Service worker, dead-tab recovery, on-demand vendor injection
+│   ├── popup.html / popup.js      # Vietnamese extension popup UI
+│   └── vendor/three-studio.bundle.js  # Single source of truth for Three.js 3D GLB viewer (shared with gui-server & bridge)
+├── cmd/                           # Native apps: cmd/win-app (C# GeminiBridge.exe) & cmd/runner (Go)
+├── scripts/                       # doctor, smoke, build-extension, build-win-app, setup-new-pc, sandbox-image builder
+├── skills/                        # Local MCP skill library (smart-planner, local-workspace, sdd-swarm, etc.)
+└── tests/                         # `node --test` verification suites
 ```
 
-## 2. Core Root Runtime Domains
+## 2. MCP Tool Profiles (`BRIDGE_TOOL_PROFILE`)
 
-1. **Boot, Supervision & Cross-Node Sync**: `ComputerMCP.exe`, `start.ps1`, `launcher.mjs`, `mcp-autostart-daemon.mjs`, `watchdog.mjs`, `dibridge.mjs`, `package.json`.
-2. **Security, Vault & Cryptographic Gate**: `jev-gate.mjs` (tamper-protected Ed25519 + RFC 8785 JCS + live SHA-256 gate), `approval.mjs`, `owner-gate.mjs`, `dpapi-vault.mjs`, `redact.mjs`.
-3. **MCP Bridge, Schemas & Media**: `bridge.mjs`, `bridge-schemas.mjs`, `bridge-fs.mjs`, `bridge-media.mjs`, `bridge-mcp-v2.mjs`, `gui-server.mjs`, `mcp-icon.mjs`, `three-studio-engine.js`, `gemini_autopilot.js`.
-4. **IDE, AST/XERJ & Subagent Runtime**: `ide-tools.mjs`, `ide-daemon.mjs` (warm Python/Blender kernels + PTY pool), `ide-subagents.mjs`, `ide-code-graph.mjs`, `ide-skylos.mjs`, `ide-syntax.mjs`, `ide-git-snapshots.mjs`, `xerj-provider.mjs`, `search-subprocess.mjs`, `archify.mjs`, `py-kernel-worker.py`.
-5. **DeepSeek Harness (DSH) & Docker Sandbox**: `dsh.mjs`, `dsh-power.mjs` (`vm-fast` TypeScript PTC + isolated Cordis worker), `computer-mcp-cordis-plugin.mjs`, `harness.mjs`, `harness-entry.mjs`, `harness-discovery.mjs`, `harness-working-directory.mjs`, `acp-entry.mjs`, `workspace-fs.mjs`, `dependencies.mjs`, `docker-shell.mjs`, `docker-readiness.mjs`, `*.cordis.yml`.
-6. **Orchestration, Speed Stack, Memory & QA**: `ambient-delta.mjs` (`0.60 ms` `ReadDirectoryChangesW` fast-path), `shared-progress.mjs`, `token-economizer.mjs`, `memory.mjs`, `task-pack.mjs`, `fix-ledger.mjs`, `idempotency-journal.mjs`, `event-loop-monitor.mjs`, `engagement-metrics.mjs`, `long-task-scheduler.mjs`, `mesh-scheduler.mjs`, `worktree-sandbox.mjs`, `visual-eval.mjs`, `perf.mjs`, `perf-tool.mjs`, `personaloop*.mjs`, `self-test.mjs`.
-7. **Windows & Android Automation Drivers**: `wincli.mjs`, `wincli-sysadmin.mjs`, `androidcli.mjs`, `androidcli-apk.mjs`, `androidcli-mdns.mjs`, `phone_gamer_engine.py`, `qwen_studio_proxy_8288.mjs`.
+To keep Gemini Cloud system-prompt token overhead low on every turn while retaining full power when needed:
 
-See `docs/FILE_ROLES_AND_STRUCTURE.md` for the complete file-by-file role catalog and ghost/orphan cleanup ledger.
+- **`core` (default, `BRIDGE_TOOL_PROFILE=core` or `?profile=core`):** Advertises 21 core tools (~22.5 KB / ~5,636 tokens/turn — **54.5% smaller** than the legacy 34-tool catalog), including full `batch_action` (core slim schema), `read_file`/`read_files`/`write_file`/`list_dir`, `code_search`/`check_syntax`/`git_ops`, `dsh_exec` (Windows & local CLI), `subagent_exec` + `harness_skills`, `media_vision`, `verify_artifact`, `memory_record`, `workspace_bootstrap`, `task_plan`, and `task_checkpoint`.
+- **`full` (`BRIDGE_TOOL_PROFILE=full` or `?profile=full`):** Exposes all remaining extended tools (`dsh_ptc`, `task_scheduler`, `task_follow_up`, `activity_stream`, `code_def`, `file_outline`, `read_symbol`, `snapshot_manager`, and full `batch_action` sub-schemas).
+- **Additional profiles:** `?profile=cloud_fast`, `?profile=code_mode`, `?profile=freehand`, `?profile=ide`.
+
+## 3. Protected Core Capabilities
+
+1. **Subagent & Coding Harnesses:** `subagent_exec` + `harness_skills` + Switchyard Router supporting `auto`, `opencode`, `codex`, `claude`, `antigravity`, `dsh`, `nvidia`, `external`, and `custom`.
+2. **Inline Images, OCR & 3D `.glb` Inspection:** `media_vision` + `vision-engine.mjs` + `gemini-decision.mjs` + single-source `chrome-extension/vendor/three-studio.bundle.js` served at `/vendor/three-studio.bundle.js` for both Chrome Extension and HQ Dashboard / Mobile Gallery.
+3. **Windows Control & Native Tray App:** `wincli.mjs`, `src/platform/wincli-sysadmin.mjs`, `win-hq-window-ctrl.py`, `win-virtual-sandbox.py`, `/api/hq/windows/action`, and `GeminiBridge.exe` (`cmd/win-app/Program.cs`).
+4. **Vietnamese HQ Dashboard & Docker Drive Browser:** Modular ES UI in `public/js/` with `/api/fs-dirs` Windows/Docker drive picker.

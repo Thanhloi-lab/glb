@@ -2,6 +2,25 @@
 
 Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bridge (GLB)**.
 
+## [Unreleased] — 2026-12-20 (Level 3 Architecture & Token Optimization)
+
+### Tối ưu hóa Mức 3 (`OPTIMIZATION_PLAN_LEVEL3`)
+- **Giảm 54,5% chi phí token schema MCP mỗi lượt chat (`BRIDGE_TOOL_PROFILE=core` mặc định):**
+  - Rút từ **49.566 B (~12.392 token / 34 tool)** xuống **22.543 B (~5.636 token / 21 tool)** ở profile `core` mặc định (và vẫn giữ nguyên `?profile=full` cho toàn bộ 29 tool mở rộng), bảo toàn 100% `subagent_exec`, `harness_skills`, `media_vision`, `dsh_exec`, `batch_action`, `memory_record`.
+  - Tinh gọn `batch_action` từ **20.695 B** xuống **5.319 B** ở profile `core` và sửa lỗi `keepFull` trên request Gemini Cloud.
+- **Khử trùng lặp tài sản & chuẩn hóa tên `GeminiBridge` (-2,84 MB):**
+  - Xóa bản trùng `public/vendor/three-studio.bundle.js` (-2,26 MB), ánh xạ `/vendor/three-studio.bundle.js` trong `gui-server.mjs` và `src/bridge/bridge-studios.mjs` về nguồn duy nhất `chrome-extension/vendor/three-studio.bundle.js`.
+  - Xóa 5 file thiết kế nguồn không dùng lúc chạy trong `assets/logo/` (-571 KB).
+  - Chuẩn hóa chính tả `GeminiBrigde` → `GeminiBridge` đồng bộ tại `cmd/win-app/Program.cs` (kèm tự dọn khóa Registry startup cũ), `Setup-GeminiBridge.bat`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1` và đóng gói lại `GeminiBridge.exe`.
+- **Gỡ bỏ 22 module thừa kế không sử dụng (-14.380 dòng):**
+  - Cắt gọn cụm Audacity/Audio Studio, Android/ADB (`androidcli*`), Personaloop UX Simulator (`personaloop*`), Multi-PC Mesh/DiBridge (`dibridge.mjs`, `mesh-scheduler.mjs`, `wincli-control-ext.mjs`) và 2 tool `smartdocs_manuscript` / `autoslide_deck`.
+  - Tách `withGpuAdmissionQueue` & `sampleLocalPcTelemetry` sang `src/infra/local-telemetry.mjs` để giữ nguyên vận hành single-PC GPU queue và bảo toàn `src/mesh/gemini-decision.mjs` cho `media_vision`.
+- **Tách 4 God Files thành kiến trúc module sạch (0 npm dependency mới):**
+  - `bridge.mjs` (**4.507 → 2.352 dòng**): tách 7 domain handler vào `src/bridge/handlers/` và hợp nhất 2 khối clone vòng đời job nền vào `src/bridge/exec-lifecycle.mjs`.
+  - `gui-server.mjs` (**1.410 → 386 dòng**): tách 4 nhóm route vào `src/gui/routes-{workspaces,media,windows,runtime}.mjs`, thêm static route `/js/*.js` và gỡ 2 dead routes `/api/autopilot.js`, `/api/bookmarklet`.
+  - `public/hq-dashboard.js` (**2.338 dòng → 6 ES modules** trong `public/js/`): giữ nguyên 100% giao diện tiếng Việt và trình duyệt ổ đĩa Docker.
+  - `chrome-extension/content.js` (**9.252 dòng → 9 module nguồn** trong `chrome-extension/src/`): bổ sung script đóng gói thuần Node `scripts/build-extension.mjs` (`npm run build:ext`) tương thích tuyệt đối với `manifest.json` & `background.js`.
+
 ## [Unreleased] — 2026-12-19
 
 ### Thêm mới (Added)

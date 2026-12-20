@@ -41,7 +41,12 @@ Copy `env.example` to `.env` if you want to override defaults:
 | `TUNNEL_PROVIDER` | `auto` | `auto` \| `cloudflare` \| `tailscale` \| `ngrok` \| `local` |
 | `BRIDGE_DOCKER_DISABLED` | `0` | `0` = Docker sandbox default, `1` = Host-Lite mode |
 | `BRIDGE_APPROVAL_POLICY` | `auto` | `auto` \| `read_auto` \| `manual` |
+| `BRIDGE_TOOL_PROFILE` | `core` | `core` (~5.6k tok/turn default) \| `full` (all extended tools) \| `cloud_fast` \| `code_mode` |
 | `DEFAULT_HARNESS` | `opencode` | `opencode` \| `codex` \| `claude` \| `antigravity` \| `dsh` \| `custom` |
+
+### Building Native Windows App & Chrome Extension
+- Rebuild Windows tray app (`GeminiBridge.exe`): `npm run build:win-app`
+- Rebuild Chrome Extension `content.js` from `chrome-extension/src/00..08.js`: `npm run build:ext`
 
 Never commit `.env`, `.agents/`, private keys, or your full connector URL.
 

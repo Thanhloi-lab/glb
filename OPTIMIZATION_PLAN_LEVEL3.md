@@ -283,4 +283,23 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 - [x] **Phase 2 (Gate G2):** Gỡ Audacity, Android/ADB, Personaloop, Multi-PC DiBridge/Mesh, SmartDocs/AutoSlide (`gate/phase-2`, 101 files syntax 0 lỗi, smoke PASS, 6/6 core test suites PASS)
 - [x] **Phase 3 (Gate G3):** Tinh gọn `batch_action` & triển khai `BRIDGE_TOOL_PROFILE=core|full` (`gate/phase-3`, `core`: 21 tool / 22.543 B ≈ **5.636 token/lượt**, giảm **54,5%**, 28/28 schema+compat+batch tests & smoke PASS)
 - [x] **Phase 4 (Gate G4):** Tách `bridge.mjs` (4.507→2.352 dòng + 7 handler + `exec-lifecycle.mjs`), `chrome-extension/content.js` (9 module `chrome-extension/src/` + `build:ext`), `gui-server.mjs` (1.410→386 dòng + 4 route `src/gui/`), `public/hq-dashboard.js` (2.338→6 ES module `public/js/`) (`gate/phase-4`, HTTP 200 toàn bộ endpoint, 37/37 tests & smoke PASS)
-- [ ] **Phase 5 (Gate G5):** Đồng bộ `ARCHITECTURE.md`/`README.md`, nghiệm thu 3 nhóm tính năng giữ lại, xuất báo cáo Before/After & merge
+- [x] **Phase 5 (Gate G5 — FINAL PASS):** Đồng bộ `ARCHITECTURE.md`/`SETUP.md`/`CHANGELOG.md`, nghiệm thu 120 file syntax 0 lỗi + `doctor` OK + `smoke` PASS + 4/4 nhóm tính năng bảo toàn PASS + xuất báo cáo Before/After (`gate/phase-5`)
+
+---
+
+## 8. Báo cáo Tổng kết Before vs. After (Gate G5 — 2026-12-20)
+
+| Chỉ tiêu | Baseline (`gate/phase-0`) | Kết quả thực tế (`gate/phase-5`) | Chênh lệch |
+| :--- | :--- | :--- | :--- |
+| Dung lượng repo (trừ `.git`, `node_modules`) | **9,35 MiB** (~9,80 MB) | **6,44 MiB** (~6,75 MB) | **-2,91 MiB (-31,1%)** |
+| Số dòng code duy nhất (trừ `three-studio.bundle.js` & build output `content.js`) | **83.338 dòng** | **69.984 dòng** | **-13.354 dòng (-16,0%)** |
+| `bridge.mjs` | **4.507 dòng** (`callCore` 2.504 dòng) | **2.352 dòng** (+ 7 handler `src/bridge/handlers/` & `exec-lifecycle.mjs`) | **-2.155 dòng (-47,8%)** |
+| `gui-server.mjs` | **1.410 dòng** | **386 dòng** (+ 4 route module `src/gui/`) | **-1.024 dòng (-72,6%)** |
+| `public/hq-dashboard.js` | **2.338 dòng** | **7 dòng shim** (+ 6 ES module `public/js/`, 175–575 dòng/file) | **Tách 100% ES modules** |
+| `chrome-extension/content.js` | **9.252 dòng** (1 file đơn) | **9 module nguồn** `chrome-extension/src/` + `npm run build:ext` (0 dep) | **Module hóa hoàn chỉnh** |
+| Schema MCP mỗi lượt chat (`core` mặc định) | **49.566 B (~12.392 tok / 34 tool)** | **22.543 B (~5.636 tok / 21 tool)** (`full`: 29 tool / 43.600 B) | **-27.023 B (-54,5% ✅)** |
+| Riêng schema `batch_action` (`core`) | **20.695 B (~5.174 tok)** | **5.319 B (~1.330 tok)** | **-15.376 B (-74,3% ✅)** |
+| Runtime npm dependency | **1** (`@modelcontextprotocol/sdk`) | **1** (`@modelcontextprotocol/sdk`) | **0 dependency mới ✅** |
+| Kiểm chứng tổng thể | `smoke` PASS, `doctor` OK, `test` 60/2/10 | `node --check` **120/120 PASS**, `doctor` **8/8 OK**, `smoke` **PASS**, `test` **60/2/10** (0 regression), 4/4 nhóm Protected Features **PASS** | **FINAL PASS ✅** |
+
+> **Lưu ý vận hành trên máy hiện tại:** File cũ `GeminiBrigde.exe` vẫn còn trên đĩa do đang chạy nền trên khay hệ thống (Windows giữ khóa file). File mới `GeminiBridge.exe` đã được build sẵn (18.944 bytes); sau khi thoát bản `GeminiBrigde.exe` cũ, có thể xóa file cũ và chạy `GeminiBridge.exe`. Nhánh làm việc hiện tại là `refactor/level3-optimization` (nhánh sao lưu là `backup/pre-level3-20261220`, đầy đủ tag `gate/phase-0` → `gate/phase-5`).
