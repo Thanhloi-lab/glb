@@ -1131,9 +1131,7 @@ export async function handleBridgeStudioAndMediaHttp({
   if (pathname.startsWith('/vendor/') && ALLOWED_STUDIO_VENDOR.has(pathname.slice(8)) && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
       const bundleName = pathname.slice(8);
-      const primaryBundle = path.join(installation, 'public', 'vendor', bundleName);
-      const fallbackBundle = path.join(installation, 'chrome-extension', 'vendor', bundleName);
-      const bundlePath = fsSync.existsSync(primaryBundle) ? primaryBundle : fallbackBundle;
+      const bundlePath = path.join(installation, 'chrome-extension', 'vendor', bundleName);
       const st = await fs.stat(bundlePath);
       const etag = `W/"${st.size.toString(16)}-${Math.trunc(st.mtimeMs).toString(16)}"`;
       if (req.headers['if-none-match'] === etag) {

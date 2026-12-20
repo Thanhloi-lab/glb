@@ -412,9 +412,10 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
         return send(200,out);
       }
       if((req.method==='GET'||req.method==='HEAD')&&/^\/vendor\/(?:three-studio\.bundle|audacity-waveform-math|audacity-canvas-painter|audacity-selector-bar|audacity-edit-widget)\.js$/.test(route)){
+        const vendorFile=path.basename(route);
         res.setHeader('Access-Control-Allow-Origin','*');
         res.setHeader('Cross-Origin-Resource-Policy','cross-origin');
-        return send(200,await readFile(path.join(baseInstallDir,'public',route.slice(1))),'application/javascript; charset=utf-8');
+        return send(200,await readFile(path.join(baseInstallDir,'chrome-extension','vendor',vendorFile)),'application/javascript; charset=utf-8');
       }
       if(req.method==='GET'&&route==='/api/status')return send(200,{...status(),batching:bridge.batchCapabilities??null,telemetry:bridge.getRuntimeTelemetry?bridge.getRuntimeTelemetry():null});
       if(req.method==='GET'&&route==='/api/agent-instructions')return bridge.getAgentInstructions?send(200,{instructions:bridge.getAgentInstructions(),batching:bridge.batchCapabilities??null}):send(503,{error:'Agent instructions unavailable'});

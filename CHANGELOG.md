@@ -5,10 +5,10 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
 ## [Unreleased] — 2026-12-19
 
 ### Thêm mới (Added)
-- **Đóng gói ứng dụng Windows khay hệ thống `GeminiBrigde` (`cmd/win-app/Program.cs`, `scripts/build-win-app.ps1`, `GeminiBrigde.exe`) và bộ cài 1-click cho máy mới (`Setup-GeminiBrigde.bat`, `scripts/setup-new-pc.ps1`):**
+- **Đóng gói ứng dụng Windows khay hệ thống `GeminiBridge` (`cmd/win-app/Program.cs`, `scripts/build-win-app.ps1`, `GeminiBridge.exe`) và bộ cài 1-click cho máy mới (`Setup-GeminiBridge.bat`, `scripts/setup-new-pc.ps1`):**
   - App desktop Windows gốc (~19 KB, không hiện cửa sổ đen CMD) chạy ngầm trên Khay hệ thống với icon GLB, tự mở giao diện bảng điều khiển dạng cửa sổ app riêng (`--app=http://127.0.0.1:8788`), tự quản lý `node launcher.mjs` + `cloudflared`, có menu chuột phải tiếng Việt (Mở bảng điều khiển, Sao chép link MCP, Mở Gemini Web, tick **Khởi động cùng Windows**, Khởi động lại, Thoát gọn toàn bộ tiến trình con).
-  - Tạo sẵn shortcut `GeminiBrigde` trên Desktop và Start Menu.
-  - Thêm bộ cài nhanh `Setup-GeminiBrigde.bat` cho máy Windows mới: tự kiểm tra/cài Node.js 20+ và `cloudflared`, chạy `npm install`, hướng dẫn tạo `.env` (Cloudflare Named Tunnel hoặc Quick Tunnel), build `GeminiBrigde.exe`, tạo shortcut Desktop/Start Menu và khởi chạy luôn.
+  - Tạo sẵn shortcut `GeminiBridge` trên Desktop và Start Menu.
+  - Thêm bộ cài nhanh `Setup-GeminiBridge.bat` cho máy Windows mới: tự kiểm tra/cài Node.js 20+ và `cloudflared`, chạy `npm install`, hướng dẫn tạo `.env` (Cloudflare Named Tunnel hoặc Quick Tunnel), build `GeminiBridge.exe`, tạo shortcut Desktop/Start Menu và khởi chạy luôn.
 - **Hỗ trợ Cloudflare Named Tunnel với tên miền riêng (`launcher.mjs`, `env.example`):**
   - Thêm hỗ trợ `CLOUDFLARE_DOMAIN` và `CLOUDFLARE_TUNNEL_TOKEN` (ẩn token trong log lỗi) để chạy link HTTPS cố định vĩnh viễn không đổi khi tắt/mở máy (ví dụ `https://mcp.anxin.online/mcp/<SECRET>`).
 - **Mount đầy đủ 4 ổ đĩa Windows vào Docker (`docker-compose.yml`):**
@@ -58,7 +58,7 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
 
 ### Danh sách file thay đổi trong repo
 - `CHANGELOG.md` *(mới)*
-- `Setup-GeminiBrigde.bat` *(mới)*
+- `Setup-GeminiBridge.bat` *(mới)*
 - `scripts/setup-new-pc.ps1` *(mới)*
 - `cmd/win-app/Program.cs` *(mới)*
 - `scripts/build-win-app.ps1` *(mới)*

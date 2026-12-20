@@ -5,7 +5,7 @@ if (-not $csc) { throw 'C# compiler (csc.exe) not found in .NET Framework 4.x' }
 
 $src = Join-Path $root 'cmd\win-app\Program.cs'
 $ico = Join-Path $root 'public\favicon.ico'
-$outExe = Join-Path $root 'GeminiBrigde.exe'
+$outExe = Join-Path $root 'GeminiBridge.exe'
 
 $argsList = @(
   '/nologo',

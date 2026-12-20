@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title GeminiBrigde - Cai dat nhanh 1-click
+title GeminiBridge - Cai dat nhanh 1-click
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup-new-pc.ps1"
 if errorlevel 1 (
   echo.

@@ -5,7 +5,7 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 Write-Host '==================================================================' -ForegroundColor Cyan
-Write-Host '   GeminiBrigde — Cai dat nhanh 1-click cho may tinh Windows moi' -ForegroundColor Cyan
+Write-Host '   GeminiBridge — Cai dat nhanh 1-click cho may tinh Windows moi' -ForegroundColor Cyan
 Write-Host '==================================================================' -ForegroundColor Cyan
 Write-Host ''
 
@@ -35,7 +35,7 @@ if ($needNode) {
   winget install --id OpenJS.NodeJS.LTS --exact --accept-package-agreements --accept-source-agreements
   Refresh-ProcessPath
   if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    throw 'Khong tim thay node sau khi cai. Hay dong cua so nay va chay lai Setup-GeminiBrigde.bat.'
+    throw 'Khong tim thay node sau khi cai. Hay dong cua so nay va chay lai Setup-GeminiBridge.bat.'
   }
   Write-Host "  Da cai xong Node.js $(node -v)" -ForegroundColor Green
 }
@@ -83,7 +83,7 @@ if (Test-Path $envPath) {
   }
 
   $lines = @(
-    '# GeminiBrigde — Native Windows Configuration',
+    '# GeminiBridge — Native Windows Configuration',
     "WORKSPACE_ROOT=$wsInput",
     'PORT=8787',
     'GUI_PORT=8788',
@@ -103,45 +103,45 @@ if (Test-Path $envPath) {
   Write-Host '  OK: Da tao file .env.' -ForegroundColor Green
 }
 
-# 5. Build GeminiBrigde.exe
-Write-Host '[5/6] Dong goi ung dung Windows GeminiBrigde.exe...' -ForegroundColor Yellow
+# 5. Build GeminiBridge.exe
+Write-Host '[5/6] Dong goi ung dung Windows GeminiBridge.exe...' -ForegroundColor Yellow
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\build-win-app.ps1')
-if ($LASTEXITCODE -ne 0) { throw 'Build GeminiBrigde.exe that bai.' }
+if ($LASTEXITCODE -ne 0) { throw 'Build GeminiBridge.exe that bai.' }
 
 # 6. Create Desktop & Start Menu shortcuts + Optional Autostart
 Write-Host '[6/6] Tao shortcut tren Desktop va Start Menu...' -ForegroundColor Yellow
-$exePath = Join-Path $root 'GeminiBrigde.exe'
+$exePath = Join-Path $root 'GeminiBridge.exe'
 $icoPath = Join-Path $root 'public\favicon.ico'
 $wsh = New-Object -ComObject WScript.Shell
 $shortcutTargets = @(
-  (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GeminiBrigde.lnk'),
-  (Join-Path ([Environment]::GetFolderPath('Programs')) 'GeminiBrigde.lnk')
+  (Join-Path ([Environment]::GetFolderPath('Desktop')) 'GeminiBridge.lnk'),
+  (Join-Path ([Environment]::GetFolderPath('Programs')) 'GeminiBridge.lnk')
 )
 foreach ($lnk in $shortcutTargets) {
   $sc = $wsh.CreateShortcut($lnk)
   $sc.TargetPath = $exePath
   $sc.WorkingDirectory = $root
   $sc.IconLocation = "$icoPath,0"
-  $sc.Description = 'GeminiBrigde — Ket noi Gemini Web voi may tinh cuc bo'
+  $sc.Description = 'GeminiBridge — Ket noi Gemini Web voi may tinh cuc bo'
   $sc.Save()
   Write-Host "  OK: $lnk" -ForegroundColor Green
 }
 
 Write-Host ''
-$autoChoice = (Read-Host 'Ban co muon GeminiBrigde tu khoi dong ngam cung Windows khong? (y/N)').Trim()
+$autoChoice = (Read-Host 'Ban co muon GeminiBridge tu khoi dong ngam cung Windows khong? (y/N)').Trim()
 if ($autoChoice -match '^(y|yes|co)$') {
-  Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'GeminiBrigde' -Value "`"$exePath`" --silent"
+  Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'GeminiBridge' -Value "`"$exePath`" --silent"
   Write-Host '  Da bat tu khoi dong cung Windows.' -ForegroundColor Green
 }
 
 Write-Host ''
 Write-Host '==================================================================' -ForegroundColor Green
-Write-Host '  HOAN TAT! Dang khoi chay GeminiBrigde...' -ForegroundColor Green
+Write-Host '  HOAN TAT! Dang khoi chay GeminiBridge...' -ForegroundColor Green
 Write-Host '==================================================================' -ForegroundColor Green
 Write-Host '  Buoc cuoi tren Chrome (chi lam 1 lan):'
 Write-Host "    1. Mo chrome://extensions -> Bat Developer mode -> Load unpacked -> chon thu muc:"
 Write-Host "       $(Join-Path $root 'chrome-extension')"
-Write-Host '    2. Bam "Sao chep link MCP" trong GeminiBrigde -> dan vao Custom MCP tren gemini.google.com'
+Write-Host '    2. Bam "Sao chep link MCP" trong GeminiBridge -> dan vao Custom MCP tren gemini.google.com'
 Write-Host ''
 
 Start-Process -FilePath $exePath -WorkingDirectory $root

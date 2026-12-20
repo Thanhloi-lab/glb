@@ -10,17 +10,18 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace GeminiBrigde
+namespace GeminiBridge
 {
     static class Program
     {
-        private const string MutexName = @"Local\GeminiBrigdeApp_SingleInstance_v1";
-        private const string AppTitle = "GeminiBrigde";
+        private const string MutexName = @"Local\GeminiBridgeApp_SingleInstance_v1";
+        private const string AppTitle = "GeminiBridge";
         private const string DashboardUrl = "http://127.0.0.1:8788/";
         private const string StatusApiUrl = "http://127.0.0.1:8788/api/status";
         private const string GeminiWebUrl = "https://gemini.google.com/app";
         private const string RunRegKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string RunRegValueName = "GeminiBrigde";
+        private const string RunRegValueName = "GeminiBridge";
+        private const string LegacyRunRegValueName = "GeminiBrigde";
 
         [STAThread]
         static void Main(string[] args)
@@ -163,11 +164,11 @@ namespace GeminiBrigde
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(_autostartMenuItem);
 
-                var restartItem = new ToolStripMenuItem("Khởi động lại GeminiBrigde");
+                var restartItem = new ToolStripMenuItem("Khởi động lại GeminiBridge");
                 restartItem.Click += (s, e) => RestartBridge();
                 menu.Items.Add(restartItem);
 
-                var exitItem = new ToolStripMenuItem("Thoát GeminiBrigde");
+                var exitItem = new ToolStripMenuItem("Thoát GeminiBridge");
                 exitItem.Click += (s, e) => ExitApp();
                 menu.Items.Add(exitItem);
 
@@ -369,7 +370,7 @@ namespace GeminiBrigde
                             }
                             else if (_silentBoot)
                             {
-                                ShowBalloon("GeminiBrigde đang chạy ngầm" + (string.IsNullOrEmpty(host) ? "." : " tại " + host), ToolTipIcon.Info);
+                                ShowBalloon("GeminiBridge đang chạy ngầm" + (string.IsNullOrEmpty(host) ? "." : " tại " + host), ToolTipIcon.Info);
                             }
                             return;
                         }
@@ -449,7 +450,7 @@ namespace GeminiBrigde
 
             private void RestartBridge()
             {
-                ShowBalloon("Đang khởi động lại GeminiBrigde...", ToolTipIcon.Info);
+                ShowBalloon("Đang khởi động lại GeminiBridge...", ToolTipIcon.Info);
                 Task.Run(() =>
                 {
                     KillManagedProcess();
@@ -485,11 +486,13 @@ namespace GeminiBrigde
                         if (key == null) return;
                         if (enable)
                         {
+                            key.DeleteValue(LegacyRunRegValueName, false);
                             key.SetValue(RunRegValueName, "\"" + Application.ExecutablePath + "\" --silent");
                             ShowBalloon("Đã bật tự khởi động cùng Windows (chạy ngầm ở khay hệ thống).", ToolTipIcon.Info);
                         }
                         else
                         {
+                            key.DeleteValue(LegacyRunRegValueName, false);
                             key.DeleteValue(RunRegValueName, false);
                             ShowBalloon("Đã tắt tự khởi động cùng Windows.", ToolTipIcon.Info);
                         }
