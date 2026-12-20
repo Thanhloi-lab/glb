@@ -1,3 +1,4 @@
+// === [module: chrome-extension/src/00-core-state.js] ===
 (function() {
   const EXT_VERSION = '7.7.6';
   const bootedWithExtRuntime = Boolean(typeof chrome !== 'undefined' && chrome?.runtime?.id);
@@ -990,6 +991,8 @@
     const el = document.querySelector('style[nonce], script[nonce], [nonce]');
     return el ? (el.nonce || el.getAttribute('nonce') || '') : '';
   }
+
+// === [module: chrome-extension/src/01-styles.js] ===
   function injectStyleOnce() {
     try {
       let styleEl = document.getElementById('gemini-autopilot-mcp-icon-style');
@@ -1583,6 +1586,7 @@
     return 'http://127.0.0.1:8788';
   }
 
+// === [module: chrome-extension/src/02-annotator-zoom.js] ===
   function deriveAnnotateUrl() {
     try {
       const u = new URL(NUDGE_URL, location.origin);
@@ -3686,6 +3690,7 @@
     return [...map.values()];
   }
 
+// === [module: chrome-extension/src/03-viewer-3d.js] ===
   function mountCardInlineAtToken(responseEl, mKey, cleanUrl, card) {
     if (!responseEl || !card) return false;
     const baseKeyNoWs = stripKeyWs(mKey);
@@ -4429,6 +4434,7 @@
     return p;
   }
 
+// === [module: chrome-extension/src/04-media-cards.js] ===
   function hydrateStudioCardsInResponse(responseEl) {
     if (!responseEl || !(responseEl.textContent || '').includes('[LOCAL_MEDIA:')) return false;
     let mountedAny = false;
@@ -6149,6 +6155,7 @@
     return false;
   }
 
+// === [module: chrome-extension/src/05-auto-attach.js] ===
   function computeMaxBridgeNudgeSeq(data) {
     let maxId = Math.max(Number(data?.latestSeq) || 0, Number(data?.seq) || 0, Number(data?.nudgeId) || 0);
     if (Array.isArray(data?.outbox)) {
@@ -7443,6 +7450,7 @@
     return findPromptEditor() || editor;
   }
 
+// === [module: chrome-extension/src/06-autopilot-actions.js] ===
   async function ensureMcpMentions(editor, targetConnectors = ['Local MCP'], opts = {}) {
     if (mentionLockPromise) {
       try { await mentionLockPromise; } catch {}
@@ -8056,6 +8064,7 @@
     return found;
   }
 
+// === [module: chrome-extension/src/07-autopilot-nudge.js] ===
   async function fetchNudgePayload(signal) {
     const params = [];
     if (lastHydratedMediaId && lastHydratedMediaId > 0) {
@@ -8654,6 +8663,7 @@
   const autoSavedCloudImgNodes = new WeakSet();
   const autoSavedCloudImgUrls = new Set();
 
+// === [module: chrome-extension/src/08-cloud-saver-bootstrap.js] ===
   function autoSaveCloudImagesInDOM() {
     try {
       const responses = collectResponseContainers(document);

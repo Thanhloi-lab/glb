@@ -19,6 +19,7 @@
     "autostart:enable": "node scripts/register-autostart.mjs",
     "build:exe": "powershell -Command \"Set-Location cmd/runner; go build -ldflags '-s -w' -o ../../GeminiLocalBridge.exe .; Set-Location ../..\"",
     "build:win-app": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-win-app.ps1",
+    "build:ext": "node scripts/build-extension.mjs",
     "test": "node --test tests/*.test.mjs",
     "smoke": "node scripts/smoke.mjs --fixture"
   },
