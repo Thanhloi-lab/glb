@@ -106,3 +106,36 @@ test('Phase 3: reflectHarnessFromLogs separates invariant vs domain pitfalls and
   assert.match(written, /npm run typecheck/);
   assert.match(written, /Use reviewerName from schema\.prisma/);
 });
+
+test('Phase 3: reflectHarnessFromLogs unwraps truncated JSON errors, filters workspace, and bounds at whole lines', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'glb-p3-clean-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+
+  const nowIso = new Date().toISOString();
+  await fs.mkdir(path.join(root, '.agents'), { recursive: true });
+  const truncatedJsonErr = '{"exitCode":2,"signal":null,"stdout":"\\n> app@1.0.0 typecheck\\nerror TS2339: Property foo does not exist on type Bar\\n' + 'x'.repeat(200);
+  await fs.writeFile(
+    path.join(root, '.agents', 'remote-audit.jsonl'),
+    [
+      JSON.stringify({ phase: 'completion', workspace: 'alpha', tool: 'dsh_exec', ok: false, time: nowIso, error: truncatedJsonErr }),
+      JSON.stringify({ phase: 'completion', workspace: 'alpha', tool: 'dsh_exec', ok: true, time: nowIso, arguments: { executable: 'npm', args: ['run', 'test'] } }),
+      JSON.stringify({ phase: 'completion', workspace: 'beta', tool: 'dsh_exec', ok: true, time: nowIso, arguments: { executable: 'npm', args: ['run', 'build'] } })
+    ].join('\n') + '\n',
+    'utf8'
+  );
+  await fs.writeFile(
+    path.join(root, '.agents', 'fix-ledger.jsonl'),
+    JSON.stringify({ id: 'fix-ts', errorSignature: 'error TS2339 Property foo Bar', rootCause: 'Missing field\non Bar', solution: 'Use barName\ninstead of foo', state: 'approved' }) + '\n',
+    'utf8'
+  );
+
+  const report = await reflectHarnessFromLogs({ root, days: 7, workspace: 'alpha' });
+  assert.equal(report.workspace, 'alpha');
+  assert.equal(report.metrics.totalCalls, 2);
+  assert.deepEqual(report.topVerifyCommands, ['npm run test']);
+  assert.equal(report.domainFindings.length, 1);
+  assert.match(report.domainFindings[0].signature, /error TS2339/);
+  assert.doesNotMatch(report.domainFindings[0].signature, /\{"exitCode"/);
+  assert.equal(report.domainFindings[0].matchedFix?.solution, 'Use barName instead of foo');
+  assert.ok(report.suggestedProfileMarkdown.length <= MAX_HARNESS_PROFILE_CHARS);
+});

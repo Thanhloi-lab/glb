@@ -882,40 +882,56 @@ export function createTokenEconomizer({
   // Hydrate existing progressive instinct shards on disk when promotedShards is empty
   if (Object.keys(state.instincts?.promotedShards || {}).length === 0) {
     try {
+      let newestMtime = 0;
+      const hydrateShardFile = (fp, fn, { targetSkill = 'local-workspace', relPath, resourceUri = null }) => {
+        const m = fn.match(/^instincts-([a-z0-9-]+)\.md$/i);
+        if (!m) return;
+        const st = fsSync.statSync(fp);
+        const raw = fsSync.readFileSync(fp, 'utf8');
+        const confMatch = raw.match(/^confidence:\s*([0-9.]+)/m);
+        const cntMatch = raw.match(/^instinct_count:\s*(\d+)/m);
+        const dom = m[1].toLowerCase();
+        state.instincts.promotedShards[dom] = {
+          domain: dom,
+          targetSkill,
+          relPath,
+          resourceUri,
+          bytes: st.size,
+          sha256: sha12(raw),
+          confidence: confMatch ? Number(confMatch[1]) : 0.8,
+          atomCount: cntMatch ? Number(cntMatch[1]) : 2,
+          sources: ['envfacts', 'fix_ledger'],
+          promotedAt: Math.floor(st.mtimeMs)
+        };
+        if (st.mtimeMs > newestMtime) newestMtime = Math.floor(st.mtimeMs);
+        persistDirty = true;
+      };
       const skillsDir = path.join(root, 'skills');
       if (fsSync.existsSync(skillsDir)) {
-        let newestMtime = 0;
         for (const sk of fsSync.readdirSync(skillsDir)) {
           const refDir = path.join(skillsDir, sk, 'references');
           if (!fsSync.existsSync(refDir) || !fsSync.statSync(refDir).isDirectory()) continue;
           for (const fn of fsSync.readdirSync(refDir)) {
-            const m = fn.match(/^instincts-([a-z0-9-]+)\.md$/i);
-            if (!m) continue;
-            const fp = path.join(refDir, fn);
-            const st = fsSync.statSync(fp);
-            const raw = fsSync.readFileSync(fp, 'utf8');
-            const confMatch = raw.match(/^confidence:\s*([0-9.]+)/m);
-            const cntMatch = raw.match(/^instinct_count:\s*(\d+)/m);
-            const dom = m[1].toLowerCase();
-            state.instincts.promotedShards[dom] = {
-              domain: dom,
+            hydrateShardFile(path.join(refDir, fn), fn, {
               targetSkill: sk,
               relPath: `skills/${sk}/references/${fn}`,
-              resourceUri: `mcp://skills/${encodeURIComponent(sk)}/files/references/${fn}`,
-              bytes: st.size,
-              sha256: sha12(raw),
-              confidence: confMatch ? Number(confMatch[1]) : 0.8,
-              atomCount: cntMatch ? Number(cntMatch[1]) : 2,
-              sources: ['envfacts', 'fix_ledger'],
-              promotedAt: Math.floor(st.mtimeMs)
-            };
-            if (st.mtimeMs > newestMtime) newestMtime = Math.floor(st.mtimeMs);
-            persistDirty = true;
+              resourceUri: `mcp://skills/${encodeURIComponent(sk)}/files/references/${fn}`
+            });
           }
         }
-        if (newestMtime > 0 && !state.instincts.lastClusteredAt) {
-          state.instincts.lastClusteredAt = newestMtime;
+      }
+      const runtimeShardsDir = path.join(root, '.agents', 'instinct-shards');
+      if (fsSync.existsSync(runtimeShardsDir) && fsSync.statSync(runtimeShardsDir).isDirectory()) {
+        for (const fn of fsSync.readdirSync(runtimeShardsDir)) {
+          hydrateShardFile(path.join(runtimeShardsDir, fn), fn, {
+            targetSkill: 'local-workspace',
+            relPath: `.agents/instinct-shards/${fn}`,
+            resourceUri: null
+          });
         }
+      }
+      if (newestMtime > 0 && !state.instincts.lastClusteredAt) {
+        state.instincts.lastClusteredAt = newestMtime;
       }
     } catch {}
   }
@@ -1454,6 +1470,7 @@ export function createTokenEconomizer({
     ledgerRoot = root,
     ledgerEntries = null,
     skillsRoot = root,
+    writeToSkillsDir = false,
     minConfidence = cfg.instinctMinConfidence,
     minClusterSize = cfg.instinctMinClusterSize,
     promote = false,
@@ -1556,10 +1573,10 @@ export function createTokenEconomizer({
         let resourceUri = null;
         const primarySkillMd = path.join(resolvedBase, 'skills', effectiveSkill, 'SKILL.md');
         const fallbackSkillMd = path.join(resolvedBase, 'skills', 'local-workspace', 'SKILL.md');
-        if (fsSync.existsSync(primarySkillMd)) {
+        if (writeToSkillsDir && fsSync.existsSync(primarySkillMd)) {
           relPath = `skills/${effectiveSkill}/references/${shardFile}`;
           resourceUri = `mcp://skills/${encodeURIComponent(effectiveSkill)}/files/references/${shardFile}`;
-        } else if (fsSync.existsSync(fallbackSkillMd)) {
+        } else if (writeToSkillsDir && fsSync.existsSync(fallbackSkillMd)) {
           effectiveSkill = 'local-workspace';
           relPath = `skills/local-workspace/references/${shardFile}`;
           resourceUri = `mcp://skills/local-workspace/files/references/${shardFile}`;
@@ -1672,6 +1689,7 @@ export function createTokenEconomizer({
   const maybeAutoClusterInstincts = async ({
     ledgerRoot = root,
     skillsRoot = root,
+    writeToSkillsDir = false,
     minIntervalMs = 15 * 60 * 1000,
     force = false,
     nowMs = Date.now()
@@ -1681,7 +1699,7 @@ export function createTokenEconomizer({
     if (!force && lastAt > 0 && nowMs - lastAt < minIntervalMs) {
       return { skipped: true, lastClusteredAt: lastAt };
     }
-    autoClusterInFlight = clusterInstincts({ ledgerRoot, skillsRoot, promote: true, nowMs })
+    autoClusterInFlight = clusterInstincts({ ledgerRoot, skillsRoot, writeToSkillsDir, promote: true, nowMs })
       .finally(() => { autoClusterInFlight = null; });
     return autoClusterInFlight;
   };

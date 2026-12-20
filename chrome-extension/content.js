@@ -8264,10 +8264,11 @@ if (__glbShouldAbortBoot()) return;
     return false;
   }
 
-  async function claimRemoteNudge(nudgeId) {
+  async function claimRemoteNudge(nudgeId, deliveryId = '') {
     const ackUrl = deriveAckUrl();
     const payload = {
       nudgeId: Number(nudgeId) || 0,
+      ...(deliveryId ? { deliveryId: String(deliveryId) } : {}),
       conversationId: currentConversationId || '',
       tabId: instanceId
     };
@@ -8543,6 +8544,7 @@ if (__glbShouldAbortBoot()) return;
         return;
       }
       const id = Number(data?.nudgeId ?? data?.seq) || 0;
+      if (data?.deliveryStatus === 'completed' || data?.deliveryStatus === 'expired') return;
       if (generating() || id <= lastNudgeId || handledNudgeIds.has(id)) return;
       if (data?.requestedAt && (Date.now() - Number(data.requestedAt)) > 15 * 60 * 1000) {
         handledNudgeIds.add(id);
@@ -8573,7 +8575,7 @@ if (__glbShouldAbortBoot()) return;
         if (composerBusyWithUser(findPromptEditor())) {
           return;
         }
-        const wonClaim = await claimRemoteNudge(id);
+        const wonClaim = await claimRemoteNudge(id, data?.deliveryId || '');
         if (!wonClaim) {
           handledNudgeIds.add(id);
           return;

@@ -52,10 +52,17 @@ test('Phase 2: durable autopilot delivery queue deduplicates deliveryId, survive
     assert.equal(nDup.deduplicated, true);
     assert.equal(nDup.nudgeId, n1.nudgeId);
 
-    // Claim by tab conversation
-    const ack = b1.ackAutopilotNudge({ deliveryId: 'neon-task-001', conversationId: 'conv-helium-1' });
+    // Claim by tab conversation via HTTP /api/autopilot/ack using deliveryId
+    const ackRes = await fetch(`${gui1.url}/api/autopilot/ack`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deliveryId: 'neon-task-001', conversationId: 'conv-helium-1' })
+    });
+    assert.equal(ackRes.status, 200);
+    const ack = await ackRes.json();
     assert.equal(ack.claimed, true);
     assert.equal(ack.deliveryStatus, 'claimed');
+    assert.equal(ack.deliveryId, 'neon-task-001');
   } finally {
     await gui1.close();
     await b1.close();
@@ -86,6 +93,11 @@ test('Phase 2: durable autopilot delivery queue deduplicates deliveryId, survive
     assert.equal(compRes.status, 200);
     const comp = await compRes.json();
     assert.equal(comp.deliveryStatus, 'completed');
+
+    // Once completed, getAutopilotNudge clears the active nudgeId while preserving latestSeq
+    const idleNudge = b2.getAutopilotNudge({ convId: 'conv-helium-1' });
+    assert.equal(idleNudge.nudgeId, 0);
+    assert.equal(idleNudge.latestSeq, 1);
 
     // Re-acking a completed delivery returns already_completed
     const reAck = b2.ackAutopilotNudge({ deliveryId: 'neon-task-001', conversationId: 'conv-helium-1' });

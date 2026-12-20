@@ -250,7 +250,7 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
         let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>4096)throw Error('Request too large');}
         const body=raw.trim()?JSON.parse(raw):{};
         if(!bridge.ackAutopilotNudge)return send(200,{ok:true,claimed:true});
-        return send(200,bridge.ackAutopilotNudge({nudgeId:body.nudgeId,conversationId:body.conversationId||'',tabId:body.tabId||''}));
+        return send(200,bridge.ackAutopilotNudge({nudgeId:body.nudgeId,deliveryId:body.deliveryId||'',conversationId:body.conversationId||'',tabId:body.tabId||''}));
       }
       if(route.startsWith('/api/')&&route!=='/api/media'&&route!=='/api/public-url'&&route!=='/api/autopilot.js'&&route!=='/api/handbrake'&&!route.startsWith('/api/autopilot/')){
         if(req.headers['sec-fetch-site']==='cross-site'||req.headers.origin==='null')return send(403,{error:'Cross-site request denied'});

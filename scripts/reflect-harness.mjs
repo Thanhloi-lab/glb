@@ -6,7 +6,7 @@
  * a compact .agents/HARNESS_PROFILE.md (<= 1500 chars) for the target workspace.
  *
  * Usage:
- *   node scripts/reflect-harness.mjs [--root <dir>] [--days 7] [--json] [--write]
+ *   node scripts/reflect-harness.mjs [--root <dir>] [--workspace <name>] [--days 7] [--json] [--write]
  */
 
 import path from 'node:path';
@@ -14,10 +14,11 @@ import { promises as fs } from 'node:fs';
 import { reflectHarnessFromLogs, HARNESS_PROFILE_REL_PATH } from '../src/memory/harness-profile.mjs';
 
 function parseArgs(argv) {
-  const opts = { root: process.cwd(), days: 7, json: false, write: false };
+  const opts = { root: process.cwd(), workspace: '', days: 7, json: false, write: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--root' && argv[i + 1]) opts.root = path.resolve(argv[++i]);
+    else if (a === '--workspace' && argv[i + 1]) opts.workspace = String(argv[++i]);
     else if (a === '--days' && argv[i + 1]) opts.days = Number(argv[++i]) || 7;
     else if (a === '--json') opts.json = true;
     else if (a === '--write') opts.write = true;
@@ -26,7 +27,7 @@ function parseArgs(argv) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
-const report = await reflectHarnessFromLogs({ root: opts.root, days: opts.days });
+const report = await reflectHarnessFromLogs({ root: opts.root, days: opts.days, workspace: opts.workspace });
 
 if (opts.write) {
   const outPath = path.join(opts.root, HARNESS_PROFILE_REL_PATH);

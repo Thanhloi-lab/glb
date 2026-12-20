@@ -34,6 +34,19 @@ export async function readProjectHarnessProfile(root, jailedPathFn = null) {
   }
 }
 
+function extractJsonFieldFallback(raw, field) {
+  const m = raw.match(new RegExp(`"${field}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)`));
+  if (!m || !m[1]) return '';
+  return m[1]
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n')
+    .replace(/\\t/g, ' ')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\')
+    .trim();
+}
+
 function extractRawErrorText(rawErr) {
   if (!rawErr) return '';
   const s = typeof rawErr === 'string' ? rawErr : JSON.stringify(rawErr);
@@ -42,7 +55,12 @@ function extractRawErrorText(rawErr) {
       const parsed = JSON.parse(s);
       const body = String(parsed.stderr || parsed.stdout || parsed.error || s);
       return body;
-    } catch {}
+    } catch {
+      const recovered = extractJsonFieldFallback(s, 'stderr')
+        || extractJsonFieldFallback(s, 'stdout')
+        || extractJsonFieldFallback(s, 'error');
+      if (recovered) return recovered;
+    }
   }
   return s;
 }
@@ -88,9 +106,10 @@ async function readJsonlSafe(filePath) {
   }
 }
 
-export async function reflectHarnessFromLogs({ root, days = 7, maxCandidates = 8, nowMs = Date.now() } = {}) {
+export async function reflectHarnessFromLogs({ root, days = 7, workspace = '', maxCandidates = 8, nowMs = Date.now() } = {}) {
   const windowMs = Math.max(1, Number(days) || 7) * 86400 * 1000;
   const cutoffMs = nowMs - windowMs;
+  const wsFilter = String(workspace || '').trim().toLowerCase();
   const agentsDir = path.join(root, '.agents');
 
   const [auditEntries, fixEntries] = await Promise.all([
@@ -105,6 +124,7 @@ export async function reflectHarnessFromLogs({ root, days = 7, maxCandidates = 8
 
   for (const rec of auditEntries) {
     if (rec.phase === 'admission') continue;
+    if (wsFilter && String(rec.workspace || '').trim().toLowerCase() !== wsFilter) continue;
     const ts = rec.time ? Date.parse(rec.time) : NaN;
     if (Number.isFinite(ts) && ts < cutoffMs) continue;
     totalCalls++;
@@ -137,9 +157,17 @@ export async function reflectHarnessFromLogs({ root, days = 7, maxCandidates = 8
     }
   }
 
+  const GENERIC_FIX_STOPWORDS = new Set([
+    'error', 'failed', 'failure', 'with', 'from', 'that', 'this', 'line', 'file',
+    'tool', 'code', 'exit', 'node', 'exec', 'dsh_exec', 'script', 'command', 'path',
+    'cannot', 'found', 'invalid', 'missing', 'unknown', 'observed', 'during', 'task'
+  ]);
+
   // Enrich clusters with matching lessons from fix-ledger.jsonl
   for (const cluster of clusters.values()) {
-    const sigTokens = cluster.signature.toLowerCase().split(/[^a-z0-9_]+/).filter((t) => t.length >= 4);
+    const sigTokens = [...new Set(
+      cluster.signature.toLowerCase().split(/[^a-z0-9_]+/).filter((t) => t.length >= 4 && !GENERIC_FIX_STOPWORDS.has(t))
+    )];
     let bestFix = null;
     let bestScore = 0;
     for (const fix of fixEntries) {
@@ -156,8 +184,8 @@ export async function reflectHarnessFromLogs({ root, days = 7, maxCandidates = 8
     if (bestFix) {
       cluster.matchedFix = {
         id: bestFix.id || null,
-        rootCause: String(bestFix.rootCause || '').slice(0, 140),
-        solution: String(bestFix.solution || '').slice(0, 180)
+        rootCause: String(bestFix.rootCause || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+        solution: String(bestFix.solution || '').replace(/\s+/g, ' ').trim().slice(0, 180)
       };
     }
   }
@@ -194,12 +222,24 @@ export async function reflectHarnessFromLogs({ root, days = 7, maxCandidates = 8
 
   let suggestedProfileMarkdown = lines.join('\n').trim() + '\n';
   if (suggestedProfileMarkdown.length > MAX_HARNESS_PROFILE_CHARS) {
-    suggestedProfileMarkdown = suggestedProfileMarkdown.slice(0, MAX_HARNESS_PROFILE_CHARS - 20).trimEnd() + '\n...[bounded]\n';
+    const footer = '...[bounded]\n';
+    const budget = MAX_HARNESS_PROFILE_CHARS - footer.length;
+    const kept = [];
+    let used = 0;
+    for (const line of lines) {
+      const addLen = line.length + 1;
+      if (used + addLen > budget) break;
+      kept.push(line);
+      used += addLen;
+    }
+    while (kept.length > 0 && kept[kept.length - 1].trim() === '') kept.pop();
+    suggestedProfileMarkdown = (kept.length ? kept.join('\n') + '\n' : '') + footer;
   }
 
   return {
     ok: true,
     root: path.resolve(root),
+    workspace: wsFilter || null,
     windowDays: Math.max(1, Number(days) || 7),
     metrics: {
       totalCalls,

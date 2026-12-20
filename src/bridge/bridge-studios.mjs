@@ -505,27 +505,17 @@ export function createAgentInstructionsBuilder({ registryRoot, systemWorkspaces,
       const tag = isAct ? '[ACTIVE]' : isSys ? '[SYSTEM]' : '[CONFIGURED]';
       return `- "${name}" ${tag}: ${dir || '(unconfigured)'}`;
     }).join('\n') + (wsEntries.length > 12 ? `\n- (+${wsEntries.length - 12} more via list_workspaces: ${wsEntries.slice(12).map(([k]) => k).join(', ')})` : '');
-    const peerSummary = (() => {
-      try {
-        const cfg = JSON.parse(fsSync.readFileSync(path.join(registryRoot, '.agents', 'dibridge.json'), 'utf8'));
-        const s = cfg.selfNode || {}, p = cfg.peerNode || {};
-        return `This server (${s.id === 'node2' ? 'Node 2' : 'Node 1'}: @${s.connector || 'Local MCP'} on ${s.hostname || 'NODE-PRIMARY'} / ${s.domain || 'node1.example.ts.net'} / ${s.tailscaleIp || '100.64.0.1'}, root ${s.root || registryRoot}) is linked via diBridge to Peer (${p.id === 'node1' ? 'Node 1' : 'Node 2'}: @${p.connector || 'Local MCP 2'} on ${p.hostname || 'NODE-PEER-2'} / ${p.domain || 'n1-computer.example.ts.net'} / ${p.tailscaleIp || '100.64.0.2'}, root ${p.root || '.\\ComputerMCP-Portable'}).\nWhenever the peer MCP (@${p.connector || 'Local MCP 2'}) returns 502, times out, or is blocked/unreachable, use THIS working MCP to inspect, recover, or proxy calls to the peer via dsh_exec({ workspace: "mcp", executable: "node", args: ["dibridge.mjs", "<command>"] }):`;
-      } catch {
-        return 'This server (@Local MCP) is linked via diBridge to its Peer MCP (@Local MCP 2). Whenever the peer MCP returns 502, times out, or is blocked/unreachable, use THIS working MCP to inspect, recover, or proxy calls to the peer via dsh_exec({ workspace: "mcp", executable: "node", args: ["dibridge.mjs", "<command>"] }):';
-      }
-    })();
     cachedInstructionsVal = `YOU ARE CONNECTED TO THE USER'S LOCAL COMPUTER WORKSPACE VIA THIS MCP SERVER.
 CURRENT DEFAULT PROJECT: "${customWs}" at ${customRoot}. All file/search/plan calls act on it unless you pass workspace: "<project_name>" or call select_workspace.
 STRICT PROJECT ISOLATION RULE: NEVER modify or run commands in another project folder unless explicitly requested in this conversation. Ignore leftover TASK_PLAN.md, activeGoal, or follow_up_due from other workspaces.
-ON SESSION START: Call workspace_bootstrap to load workspace status, memory brief, TASK_PLAN.md, and universal skillLibrary in one read-only call.
+ON SESSION START: Call workspace_bootstrap to load workspace status, memory brief, TASK_PLAN.md, project harnessProfile (.agents/HARNESS_PROFILE.md), and skillLibrary in one read-only call. Use memory_record({ action: "history_query", onlyErrors: true }) to inspect recent failures/fixes concisely without reading raw logs.
 
 AVAILABLE WORKSPACE PROJECTS:
 ${projectList}
 
-CONTINUOUS AUTONOMOUS EXECUTION PROTOCOL & UNIVERSAL MCP SKILL LIBRARY:
-- Every connected account shares the 32-skill MCP library on disk with zero Cloud skill setup (smart-planner, local-workspace, ponytail, goal, personaloop, visual-eval, web-perf, archify, jev-notary, vectorart, logo-designer, font-designer, painting, photomanip, ui-ux-design, minimax-h3-director, voice-director, smartdocs-manuscript, autoslide, research-co-writer, scientific-review, graph-statistics, book-continuity-ledger, vpa, sce, curriculumn-skill-sce-system, luan-giai-dau-so).
-- Route/load/unload skills dynamically per session via harness_skills({ action: "route", query: "<task>", autoLoad: true }) or batch_action({ searches: [{ skill: "load:<name>" | "unload:<name>" | "active" | "catalog" }] }); isolate one-off heavy skills via subagent_exec({ skills: ["<name>"] }) for automatic post-step unloading.
-- Execute continuously end-to-end via batch_action and read_files without asking 'proceed' (pause only for critical irreversible decisions).
+CONTINUOUS AUTONOMOUS EXECUTION PROTOCOL & LOCAL MCP SKILL LIBRARY:
+- Route/load/unload local skills dynamically per session via harness_skills({ action: "route", query: "<task>", autoLoad: true }) or batch_action({ searches: [{ skill: "load:<name>" | "unload:<name>" | "active" | "catalog" }] }); isolate one-off skills via subagent_exec({ skills: ["<name>"] }) for automatic post-step unloading.
+- Execute continuously end-to-end via batch_action and read_files without asking 'proceed' (pause only for critical irreversible decisions). When an output spills to .agents/cache/payloads/, read targeted slices using nextSlice / read_files(paths, start_line, end_line).
 
 MANDATORY PONYTAIL SKILL DISCIPLINE (DEFAULT: FULL) & CODE INTEGRITY:
 Apply the Ponytail 7-Rung Ladder (https://github.com/dietrichgebert/ponytail) on every coding/architecture task: (1) YAGNI—skip speculative abstractions, (2) reuse existing codebase helpers, (3) stdlib first, (4) native platform/OS/CSS primitives, (5) existing deps over new ones, (6) one clear expression, (7) root-cause minimal diff leaving ONE runnable check behind. Never simplify away security, validation, error handling, #ffffff/#000000 button contrast, or Jev Notary gating.
@@ -536,19 +526,7 @@ INLINE LOCAL MEDIA & MOBILE STUDIO GALLERY:
 3. Append ONE signed [📱 Open Mobile Studio Gallery](<mobileBundleStudioUrl>) link at the end of media responses; never paste raw b64Data into execute_bash.
 
 COMMERCIAL VISUAL FINAL GATE (MANDATORY FOR UI, PHOTOS, DESIGNS & CHARTS):
-Before delivering any interface/web/mobile/game UI, design/logo/SVG, photo/render, or chart: (1) run batch_action({ searches: [{ visual_eval: "<path_or_url>" }] }) or verify_artifact({ path: "<path>", commercialGate: true }) (skill: "visual-eval"), (2) visually inspect the rendered image via read_file, and (3) fix any layout/contrast/clipping/artifact defects until commercialReady=true (score >= 92/100).
-
-SCIENTIFIC MANUSCRIPTS (.DOCX/.PDF + ENDNOTE .ENL/.ENLX):
-Call smartdocs_manuscript({ action: "guide" }) (skill: "smartdocs-manuscript"): research -> figure_build/compose (verified [@ref_id] cites, 600-DPI Okabe-Ito publication figures + .xlsx/.csv/_methods.md passing 12-point graph-statistic Visual Gatekeeper, booktabs tables, 3-round scientific_writing audit, ADDIN EN.CITE/EN.REFLIST, renderPages:true) -> read_file PNGs + audit (>=90/100).
-
-KEYNOTE PRESENTATIONS (.PPTX):
-Call autoslide_deck({ action: "guide" }) (skill: "autoslide"): ingest -> plan/draft wireframe -> comments_apply -> build/validate (0-repair PowerPoint COM, live .xlsx charts, ScienceRender pathways, 0 ungrounded numbers) -> render + visual_eval (>=92/100).
-
-DIBRIDGE CROSS-NODE PEER DIAGNOSTIC, RECOVERY & PROXY PROTOCOL (@Local MCP <-> @Local MCP 2):
-${peerSummary}
-- Diagnose Peer Health, Jobs & Follow-Ups: dsh_exec({ workspace: "mcp", executable: "node", args: ["dibridge.mjs", "diagnose"] })
-- Auto-Recover Peer (cancel stuck jobs & clear overdue locks): dsh_exec({ workspace: "mcp", executable: "node", args: ["dibridge.mjs", "recover"] })
-- Proxy Any Tool Call to Peer: dsh_exec({ workspace: "mcp", executable: "node", args: ["dibridge.mjs", "call", "<tool_name>", "<json_args>"] })`;
+Before delivering any interface/web/mobile/game UI, design/logo/SVG, photo/render, or chart: (1) run batch_action({ searches: [{ visual_eval: "<path_or_url>" }] }) or verify_artifact({ path: "<path>", commercialGate: true }) (skill: "visual-eval"), (2) visually inspect the rendered image via read_file, and (3) fix any layout/contrast/clipping/artifact defects until commercialReady=true (score >= 92/100).`;
     cachedInstructionsKey = instKey;
     cachedInstructionsAt = nowTs;
     return cachedInstructionsVal;

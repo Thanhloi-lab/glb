@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir,mkdtemp,writeFile,readFile,copyFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,readFile,copyFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {DockerShell,docker} from '../src/platform/docker-shell.mjs';
 import {dockerReady} from '../src/platform/docker-readiness.mjs';
@@ -10,7 +10,7 @@ const root=await mkdtemp(path.join(process.cwd(),'.agents/sandbox-test-'));
 const image=JSON.parse(await readFile(new URL('../sandbox-image/image-lock.json',import.meta.url),'utf8')).image;
 const shell=new DockerShell({root,image});
 const run=(command,extra={})=>shell.run(shell.resolve({command,...extra}));
-test.after(()=>shell.dispose());
+test.after(async()=>{await shell.dispose();await rm(root,{recursive:true,force:true});});
 test('workspace docker executable cannot replace the trusted host CLI',{skip:!DOCKER_ONLINE&&'Docker daemon not running'},async()=>{
   const hostile=await mkdtemp(path.join(process.cwd(),'.agents/review-cli-regression-'));
   const marker=path.join(hostile,'host-executed');
@@ -25,7 +25,7 @@ test('workspace docker executable cannot replace the trusted host CLI',{skip:!DO
     assert.equal((await isolated.run(isolated.resolve({command:'true'}))).exitCode,0);
     await assert.rejects(readFile(marker),{code:'ENOENT'});
     assert.equal(JSON.parse((await docker(['inspect',isolated.container])).stdout)[0].HostConfig.NetworkMode,'none');
-  }finally{process.chdir(previous);await isolated.dispose();}
+  }finally{process.chdir(previous);await isolated.dispose();await rm(hostile,{recursive:true,force:true});}
 });
 test('real container: required hardening and exactly one workspace mount',{skip:!DOCKER_ONLINE&&'Docker daemon not running'},async()=>{
   assert.equal((await run('node --version')).exitCode,0);

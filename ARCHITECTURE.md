@@ -14,6 +14,7 @@ glb/
 ├── src/
 │   ├── bridge/
 │   │   ├── bridge-schemas.mjs     # MCP tool schemas & Gemini Cloud schema normalizer
+│   │   ├── tool-hygiene.mjs       # Argument healing, actionable schema errors, repeat-tool reminder (3/5/8), spill locators
 │   │   ├── batch-speedups.mjs     # Core/cloud_fast schema slimmers & parallel search/exec helpers
 │   │   ├── exec-lifecycle.mjs     # Shared background job settlement & sequential exec tail runner
 │   │   ├── handlers/              # Domain tool handlers split cleanly from callCore:
@@ -25,9 +26,9 @@ glb/
 │   │   │   ├── media-vision-handlers.mjs# media_vision (OCR, contact sheets, mounts, sorting)
 │   │   │   └── memory-task-handlers.mjs # workspace_bootstrap, memory_record, task_plan/checkpoint/follow_up/scheduler
 │   │   ├── bridge-fs.mjs          # Path jail, realpath cache, secret-file guards
-│   │   ├── bridge-bootstrap.mjs   # 1-call workspace bootstrap
+│   │   ├── bridge-bootstrap.mjs   # 1-call workspace bootstrap (auto-injects bounded .agents/HARNESS_PROFILE.md)
 │   │   ├── bridge-media.mjs       # Media preview/compression, Range streaming, mobile studio gallery
-│   │   ├── bridge-autopilot.mjs   # Cloud Gemini auto-pilot wakeup & nudge state
+│   │   ├── bridge-autopilot.mjs   # Cloud Gemini auto-pilot wakeup & durable delivery queue (.agents/autopilot-queue.json)
 │   │   ├── bridge-studios.mjs     # MCP resource catalog, media annotation persistence, /vendor/ serving
 │   │   ├── bridge-dsh-fallback.mjs# Native fallback when DSH harness is absent
 │   │   └── bridge-mcp-v2.mjs      # MCP protocol negotiation & structured output metadata
@@ -35,10 +36,10 @@ glb/
 │   │   ├── routes-workspaces.mjs  # /api/workspaces, /api/media-mounts, Docker /api/fs-dirs, /api/browse-folder
 │   │   ├── routes-media.mjs       # /api/media streaming, /vendor/three-studio.bundle.js, autopilot upload/annotate
 │   │   ├── routes-windows.mjs     # /api/hq/overview, /api/hq/logs, /api/hq/gallery, /api/hq/windows/action
-│   │   └── routes-runtime.mjs     # /api/plan, /api/approvals, /api/snapshots, /api/settings, /api/restart, /api/audit
+│   │   └── routes-runtime.mjs     # /api/plan, /api/approvals, /api/autopilot/{nudge,complete,queue}, /api/snapshots, /api/settings, /api/restart, /api/audit
 │   ├── ide/                       # XERJ search/AST, syntax check, git snapshots, daemon, worktrees, pluggable subagents
 │   ├── eval/                      # Vision Engine v2 (vision-worker.py, vision_ocr_views.py), visual-eval, visual-gate, perf
-│   ├── memory/                    # Project memory, PDCA, task-pack, fix-ledger, token-economizer, ambient-delta
+│   ├── memory/                    # Project memory, PDCA, task-pack, fix-ledger, session-history-query, harness-profile, token-economizer, ambient-delta
 │   ├── mesh/                      # Switchyard router, external LLM providers, HQ controller, gemini-decision, long-task scheduler
 │   ├── platform/                  # Hardened DockerShell, docker-readiness, wincli-sysadmin
 │   ├── infra/                     # local-telemetry (local GPU admission queue + CPU/RAM/GPU probe), dsh-power, funnel-probe, mcp-icon
@@ -54,7 +55,7 @@ glb/
 │   ├── popup.html / popup.js      # Vietnamese extension popup UI
 │   └── vendor/three-studio.bundle.js  # Single source of truth for Three.js 3D GLB viewer (shared with gui-server & bridge)
 ├── cmd/                           # Native apps: cmd/win-app (C# GeminiBridge.exe) & cmd/runner (Go)
-├── scripts/                       # doctor, smoke, build-extension, build-win-app, setup-new-pc, sandbox-image builder
+├── scripts/                       # doctor, smoke, reflect-harness, build-extension, build-win-app, setup-new-pc, sandbox-image builder
 ├── skills/                        # Local MCP skill library (smart-planner, local-workspace, sdd-swarm, etc.)
 └── tests/                         # `node --test` verification suites
 ```
@@ -73,3 +74,9 @@ To keep Gemini Cloud system-prompt token overhead low on every turn while retain
 2. **Inline Images, OCR & 3D `.glb` Inspection:** `media_vision` + `vision-engine.mjs` + `gemini-decision.mjs` + single-source `chrome-extension/vendor/three-studio.bundle.js` served at `/vendor/three-studio.bundle.js` for both Chrome Extension and HQ Dashboard / Mobile Gallery.
 3. **Windows Control & Native Tray App:** `wincli.mjs`, `src/platform/wincli-sysadmin.mjs`, `win-hq-window-ctrl.py`, `win-virtual-sandbox.py`, `/api/hq/windows/action`, and `GeminiBridge.exe` (`cmd/win-app/Program.cs`).
 4. **Vietnamese HQ Dashboard & Docker Drive Browser:** Modular ES UI in `public/js/` with `/api/fs-dirs` Windows/Docker drive picker.
+
+## 4. Pragmatic Harness Layer (Phases 1–3)
+
+1. **Boundary Hygiene (`src/bridge/tool-hygiene.mjs`):** Automatically heals string-encoded scalars/arrays/enums/objects from web models prior to schema validation, emits field-specific `"Invalid arguments: ..."` hints, appends non-blocking `_loopHygiene` reminders on consecutive identical calls at thresholds `3 / 5 / 8`, and enriches offloaded spill payloads (`.agents/cache/payloads/`) with `spillId`, `spillPath`, `totalBytes`, `totalLines`, and `nextSlice`.
+2. **Two-Way Coordination (`src/bridge/bridge-autopilot.mjs`, `src/memory/session-history-query.mjs`):** Persists Auto-Pilot nudges to `.agents/autopilot-queue.json` with `deliveryId` deduplication and `queued -> claimed -> completed | expired` lifecycle (`/api/autopilot/nudge`, `/api/autopilot/ack`, `/api/autopilot/complete`, `/api/autopilot/queue`), and exposes read-only `memory_record({ action: "history_query" })` for token-bounded inspection of recent failures, fix lessons, and shared progress.
+3. **Project Harness Profile & Reflection (`src/memory/harness-profile.mjs`, `scripts/reflect-harness.mjs`):** Auto-injects bounded per-workspace rules from `.agents/HARNESS_PROFILE.md` (`<= 1500` chars) during `workspace_bootstrap`, and provides `npm run reflect:harness` to mine invariant vs. domain pitfalls from `.agents/remote-audit.jsonl` + `.agents/fix-ledger.jsonl`.

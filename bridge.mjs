@@ -1863,7 +1863,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         let raw='';
         for await(const chunk of req){raw+=chunk;if(raw.length>4096)throw Error('Payload too large');}
         const body=raw.trim()?JSON.parse(raw):{};
-        const ack=ackAutopilotNudge({nudgeId:body.nudgeId,conversationId:body.conversationId||'',tabId:body.tabId||''});
+        const ack=ackAutopilotNudge({nudgeId:body.nudgeId,deliveryId:body.deliveryId||'',conversationId:body.conversationId||'',tabId:body.tabId||''});
         res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':reqOrigin||'*','Vary':'Origin'}).end(JSON.stringify(ack));
       }catch(err){
         res.writeHead(400,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':reqOrigin||'*','Vary':'Origin'}).end(JSON.stringify({ok:false,error:String(err?.message||err)}));

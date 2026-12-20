@@ -2,6 +2,31 @@
 
 Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bridge (GLB)**.
 
+## [Unreleased] — 2026-12-20 (Pragmatic Harness Upgrade P1–P3 & Post-Integration Cleanup)
+
+### Thêm mới — Nâng cấp GLB Harness thực dụng (3 đợt)
+- **Đợt 1 — Boundary Hygiene cho model web (`src/bridge/tool-hygiene.mjs`, `bridge.mjs`):**
+  - Tự chữa tham số bị truyền nhầm dạng chuỗi (`healToolArguments`: `boolean`, `integer`/`number`, `array`, `enum`, `object` lồng nhau) trước bước kiểm tra schema và trả lỗi rõ tên trường/kiểu hợp lệ (`formatSchemaValidationError`).
+  - Thêm cảnh báo vòng lặp không chặn (`createRepeatToolTracker` + `_loopHygiene`) ở các mốc gọi lặp y hệt `3 / 5 / 8`.
+  - Bổ sung metadata định vị spill (`enrichSpillPayload`: `spillId`, `spillPath`, `totalBytes`, `totalLines`, `nextSlice`) khi payload lớn bị tách ra `.agents/cache/payloads/`.
+- **Đợt 2 — Phối hợp 2 chiều bền vững (`src/bridge/bridge-autopilot.mjs`, `src/memory/session-history-query.mjs`, `src/gui/routes-runtime.mjs`):**
+  - Lưu hàng đợi Auto-Pilot bền vững ra `.agents/autopilot-queue.json` với `deliveryId` chống gửi trùng qua reload/restart và vòng đời `queued -> claimed -> completed | expired`; thêm endpoint `GET /api/autopilot/queue`, `POST /api/autopilot/complete` và truyền `deliveryId` đồng bộ qua `/api/autopilot/ack`, `/autopilot/ack`, Chrome Extension (`07-autopilot-nudge.js`).
+  - Thêm action chỉ đọc `memory_record({ action: "history_query", onlyErrors, tool, query, limit })` tra cứu gọn nhẹ lịch sử lỗi, bài học `fix-ledger` và `shared-progress`.
+- **Đợt 3 — Project Harness Profile & Reflection (`src/memory/harness-profile.mjs`, `scripts/reflect-harness.mjs`, `src/bridge/bridge-bootstrap.mjs`):**
+  - Tự nhúng `.agents/HARNESS_PROFILE.md` (giới hạn `<= 1500` ký tự) vào `workspace_bootstrap` khi tồn tại.
+  - Bổ sung CLI `npm run reflect:harness` (`scripts/reflect-harness.mjs [--root] [--workspace] [--days] [--json] [--write]`) gom lỗi thực tế thành nhóm *invariant* vs *domain* từ `remote-audit.jsonl` + `fix-ledger.jsonl` (hỗ trợ trích xuất lỗi JSON bị cắt cụt, lọc từ nhiễu khi khớp `fix-ledger` và cắt gọn theo ranh giới dòng).
+
+### Sửa lỗi & Dọn dẹp sau tích hợp (Fixed & Cleaned)
+- **Tôn trọng `max_chars` cho `read_file` đơn (`src/bridge/handlers/fs-handlers.mjs`):** Ngăn file JSON/log 1 dòng siêu dài xả quá giới hạn khi caller truyền `max_chars` tường minh.
+- **Khắc phục rò rỉ file tạm & dirty git lúc chạy test/runtime:**
+  - `tests/docker-shell.test.mjs`: tự xóa `.agents/sandbox-test-*` và `.agents/review-cli-regression-*` (trước đây để sót bản sao `node.exe` ~98 MB sau mỗi lần chạy `npm test`).
+  - `src/memory/token-economizer.mjs`: mặc định ghi instinct shard sinh lúc chạy vào `.agents/instinct-shards/` (đã gitignore) thay vì ghi đè trực tiếp các file `skills/*/references/instincts-*.md` đang theo dõi trong git.
+  - Dọn các thư mục tạm sót trong `.agents/` (`review-cli-regression-*`, `sandbox-test-*`, các `dsh-run-*` rỗng) và làm mới `.agents/HARNESS_PROFILE.md` đúng ngữ cảnh dự án `glb`.
+- **Gỡ bỏ mã thừa còn sót & làm sạch hướng dẫn agent:**
+  - Xóa 2 module không còn tham chiếu (`src/infra/http-diagnose.mjs`, `src/security/secret-sync.mjs`).
+  - Dọn bỏ các đoạn hướng dẫn cũ nhắc tới tool đã gỡ (`smartdocs_manuscript`, `autoslide_deck`, `personaloop`, `dibridge.mjs`) trong `src/bridge/bridge-studios.mjs`, đồng bộ thông tin về `harnessProfile` và `history_query`.
+  - Xóa phần tử trùng lặp trong `ENV_FALLBACK_DIRS` tại `dsh.mjs`.
+
 ## [Unreleased] — 2026-12-20 (Level 3 Architecture & Token Optimization)
 
 ### Tối ưu hóa Mức 3 (`OPTIMIZATION_PLAN_LEVEL3`)

@@ -165,6 +165,17 @@ export function createBridgeAutopilotSubsystem({
     item.completedAt = now();
     item.completedOk = Boolean(ok);
     item.resultSummary = String(resultSummary || '').trim().slice(0, 1000);
+    if (autopilotNudge === item || autopilotNudge.nudgeId === item.nudgeId) {
+      const nextActive = [...autopilotOutbox].reverse().find((it) => it.deliveryStatus !== 'completed' && it.deliveryStatus !== 'expired');
+      autopilotNudge = nextActive || {
+        ok: true,
+        seq: Math.max(Number(autopilotNudge.seq || 0), Number(item.seq || 0)),
+        nudgeId: 0,
+        requestedAt: 0,
+        reason: '',
+        prompt: 'Proceed'
+      };
+    }
     persistDurableQueue();
     publish('autopilot_delivery_completed', {
       nudgeId: item.nudgeId,

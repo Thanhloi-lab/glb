@@ -12,7 +12,7 @@ import { loadVaultEntry, probeLocalOpenAiEndpoint } from './src/security/dpapi-v
 import { isExternalDshProvider, resolveExternalDshProvider } from './src/mesh/external-llm-providers.mjs';
 
 const bridgeHome = path.dirname(fileURLToPath(import.meta.url));
-const ENV_FALLBACK_DIRS = ['./.dsh-runtime', './.dsh-runtime', './.dsh-runtime', './.dsh-runtime'];
+const ENV_FALLBACK_DIRS = ['./.dsh-runtime'];
 
 // DSH persistence bypasses ctx.fs. Never reuse workspace-supplied state paths.
 export async function prepareDshState(root, { persistSessions = false } = {}) {
