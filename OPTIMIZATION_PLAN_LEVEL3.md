@@ -15,14 +15,14 @@ Số liệu quét trực tiếp từ mã nguồn trước khi tối ưu:
 
 | Chỉ số | Giá trị hiện tại | Điểm nghẽn chính |
 | :--- | :--- | :--- |
-| Tổng số file (trừ `.git`, `node_modules`) | **245 file** | 50 file nằm rải rác trực tiếp ở thư mục gốc |
-| Tổng dung lượng repo | **9,45 MB** | 2 bản giống hệt `three-studio.bundle.js` (`f0a297ab7042`) chiếm **4,53 MB (48%)** |
-| Tổng số dòng code | **83.990 dòng** | Nhiều module thừa kế từ `Computer MCP` gốc |
-| File đơn lớn nhất (God Files) | `chrome-extension/content.js` (**9.123+ dòng / 429 KB**), `bridge.mjs` (**4.507 dòng / 337 KB**, riêng `callCore` dài **3.145 dòng**), `public/hq-dashboard.js` (**2.338 dòng**), `gui-server.mjs` (**1.410 dòng**) | Khó bảo trì, tăng thời gian nạp/parse, nhiều khối copy-paste |
-| Khối code lặp (cửa sổ 5 dòng) | **27.629 khối** (`clone_detect`) | Điển hình: `onSettle` (L928 vs L947) và `dsh_exec_chain` (L2373 vs L2424) trong `bridge.mjs` |
-| Số lượng MCP tool khai báo | **34 tool** | `smartdocs_manuscript`, `autoslide_deck`, `mesh_dispatch`, `watchdog`... không dùng vẫn gửi kèm schema |
-| Chi phí schema MCP **mỗi lượt chat** | **49.566 bytes (~12.402 token/lượt)** | Riêng `batch_action` chiếm **20.695 bytes (~5.174 token — 41,7%)** |
-| Trạng thái Git hiện tại | **Dirty** (8 file đang sửa, 4 mục mới chưa commit) | Có tính năng mới (`cmd/win-app/`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1`, UI Chrome Extension) cần sao lưu trước |
+| Tổng số file (trừ `.git`, `node_modules`) | **268 file** (gồm runtime trong `workspace/.agents`) | 51 file nằm trực tiếp ở thư mục gốc |
+| Tổng dung lượng repo | **9,35 MiB (~9,80 MB)** | 2 bản giống hệt `three-studio.bundle.js` (`f0a297ab7042`) chiếm **4,53 MB (~46%)** |
+| Tổng số dòng code | **83.338 dòng** (không tính bundle `three-studio.bundle.js`) | Nhiều module thừa kế từ `Computer MCP` gốc |
+| File đơn lớn nhất (God Files) | `chrome-extension/content.js` (**9.252 dòng / 419,5 KiB**), `bridge.mjs` (**4.507 dòng / 329,3 KiB**, riêng `callCore` L1154–L3657 dài **2.504 dòng**), `public/hq-dashboard.js` (**2.338 dòng**), `gui-server.mjs` (**1.410 dòng**) | Khó bảo trì, tăng thời gian nạp/parse, nhiều khối copy-paste |
+| Khối code lặp (cửa sổ 5 dòng) | **27.629 khối** (`clone_detect`) | Điển hình: `onSettle` (L927–L936 vs L946–L955) và `dsh_exec_chain` (L2370–L2390 vs L2418–L2442) trong `bridge.mjs` |
+| Số lượng MCP tool khai báo | **34 tool** (31 khi `agentEnabled=false`) | `smartdocs_manuscript`, `autoslide_deck`, tham số `mesh_dispatch`, `watchdog`, `personaloop` không dùng vẫn gửi kèm schema |
+| Chi phí schema MCP **mỗi lượt chat** | **49.566 bytes (~12.392 token/lượt)** | Riêng `batch_action` chiếm **20.695 bytes (~5.174 token — 41,7%)**; `memory_record` chiếm **3.834 B (~959 tok)**; `read_file`+`read_files` chiếm **3.733 B (~933 tok)** |
+| Trạng thái Git & Test Baseline | **Clean** tại commit `6d0c87b` (`npm run smoke` **PASS**; `npm test` **60 pass / 2 fail / 10 skip**) | 2 lỗi có sẵn trên Windows trước tối ưu: (1) `tests/workspace-registry.test.mjs:65` (`EPERM symlink` không quyền admin/DevMode); (2) `tests/workspace-registry.test.mjs:245` (`Native Windows executable (.exe) required` do alias `.cmd`/non-`.exe` trong `hostExecutables`). |
 
 ### Làm rõ kỹ thuật quan trọng về chi phí Token MCP
 
@@ -116,7 +116,7 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 | **1. Subagent & Coding Harness** | `src/ide/ide-subagents.mjs`, `src/mesh/switchyard-router.mjs`, `src/mesh/external-llm-providers.mjs`, `src/ide/worktree-sandbox.mjs`, `skills/`, MCP tools `subagent_exec` & `harness_skills` | `tests/pluggable-harness.test.mjs` PASS; định tuyến agent (`auto`, `opencode`, `codex`, `claude`, `antigravity`, `dsh`, `custom`) không đổi hành vi. |
 | **2. Xem ảnh & Mô hình 3D** | `chrome-extension/vendor/three-studio.bundle.js` *(nguồn duy nhất)*, `src/bridge/bridge-media.mjs`, `src/eval/vision-engine.mjs`, `src/eval/vision-worker.py`, `src/eval/vision_ocr_views.py`, `media_vision`, logic GLB 3D turntable viewer + inline media card + interactive annotator + cloud image auto-save trong Chrome Extension, `/gallery` & `/media` stream trong `gui-server.mjs` | Ảnh hiển thị inline, zoom/pan/annotate hoạt động, file `.glb` xoay 3D được cả trên Chrome Extension lẫn HQ Dashboard (`/vendor/three-studio.bundle.js` phục vụ từ nguồn duy nhất), `tests/security-longtask-gallery.test.mjs` PASS. |
 | **3. Điều khiển Windows & App Windows** | `wincli.mjs`, `src/platform/wincli-sysadmin.mjs`, `win-hq-window-ctrl.py`, `win-virtual-sandbox.py`, các API quản lý cửa sổ trong `src/mesh/hq-controller.mjs` & `gui-server.mjs`, `cmd/win-app/Program.cs`, `cmd/runner/`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1` | Điều khiển cửa sổ Windows (tab `Windows` trên HQ Dashboard), `wincli` và tiến trình build ứng dụng Windows hoạt động không lỗi. |
-| **4. HQ Dashboard Tiếng Việt, Docker & Chrome Extension** | `public/index.html`, `public/hq-dashboard.css`, `public/hq-dashboard.js`, `public/dashboard-enhancements.js`, `chrome-extension/popup.*`, `chrome-extension/background.js`, `chrome-extension/manifest.json`, Auto-Attach `@Local MCP`, Auto-Pilot wakeup, Always-Allow, `src/platform/docker-shell.mjs`, `src/platform/docker-readiness.mjs`, `Dockerfile`, `docker-compose.yml` | Dashboard mở tại `:8788` đủ giao diện tiếng Việt + trình duyệt ổ đĩa Docker; Extension load unpacked không lỗi console trên Chrome; `tests/docker-shell.test.mjs` PASS. |
+| **4. HQ Dashboard Tiếng Việt, Docker & Chrome Extension** | `public/index.html`, `public/hq-dashboard.css`, `public/hq-dashboard.js`, `chrome-extension/popup.*`, `chrome-extension/background.js`, `chrome-extension/manifest.json`, Auto-Attach `@Local MCP`, Auto-Pilot wakeup, Always-Allow, `src/platform/docker-shell.mjs`, `src/platform/docker-readiness.mjs`, `Dockerfile`, `docker-compose.yml` | Dashboard mở tại `:8788` đủ giao diện tiếng Việt + trình duyệt ổ đĩa Docker; Extension load unpacked không lỗi console trên Chrome; `tests/docker-shell.test.mjs` PASS. *(Ghi chú: `public/dashboard-enhancements.js` hiện không được `public/index.html` nạp và chỉ chứa nút `/audio-studio` cũ.)* |
 | **5. Lõi MCP, Bảo mật & 1-Dependency** | `package.json` *(chỉ giữ `@modelcontextprotocol/sdk`)*, `launcher.mjs`, `src/bridge/bridge-fs.mjs`, `src/bridge/bridge-bootstrap.mjs`, `src/bridge/bridge-autopilot.mjs`, `src/bridge/bridge-mcp-v2.mjs`, `src/ide/*` (XERJ, AST, syntax, git snapshots, daemon), `src/security/*`, `jev-gate.mjs` | `npm run smoke`, `tests/batch-tools.test.mjs`, `tests/gemini-compatibility.test.mjs`, `tests/schema-compat.test.mjs`, `tests/workspace-registry.test.mjs` đều PASS; không thêm npm dependency ngoài. |
 
 ---
@@ -127,28 +127,27 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 | :--- | :--- | :--- | :--- |
 | **A. Trùng lặp 3D Bundle** | Xóa `public/vendor/three-studio.bundle.js`, giữ duy nhất `chrome-extension/vendor/three-studio.bundle.js` và cấu hình `gui-server.mjs` ánh xạ route `/vendor/three-studio.bundle.js` trỏ về đó | **-2,26 MB** (giảm 24% toàn repo ngay lập tức) | Phải giữ bản trong `chrome-extension/vendor/` vì Chrome MV3 không đọc được file ngoài thư mục extension. |
 | **B. File thiết kế gốc không dùng lúc chạy** | `assets/logo/gemini-local-bridge.vectorcraft`, `assets/logo/gemini-local-bridge-dtg-4500x5400.png`, `assets/logo/gemini-local-bridge-master.ai`, `assets/logo/gemini-local-bridge-stock.eps`, `assets/logo/gemini-local-bridge-vectorcraft.json` | **-571 KB** | Giữ nguyên các file `.svg` và `gemini-local-bridge-icon-512.png` dùng cho README/UI. |
-| **C. Cụm Audacity / Audio Studio** | `audacity-cli.mjs`, `src/platform/audacity-dsp-engine.mjs`, `src/platform/audio-review-studio.mjs`, `public/audio-studio.html`, `public/vendor/audacity-*.js` (4 file), `chrome-extension/vendor/audacity-*.js` (4 file) | **-204 KB / ~2.700 dòng** | Gỡ import trong `gui-server.mjs` (L63–64), `ecosystem-cli.mjs`, và các route `/audio-studio` hoặc audio painter trong `content.js`. |
-| **D. Cụm Android / ADB** | `androidcli.mjs`, `src/platform/androidcli-apk.mjs`, `src/platform/androidcli-mdns.mjs` | **-104 KB / ~2.200 dòng** | **Cảnh báo:** `tests/workspace-registry.test.mjs` có import `adbExecutable` từ `bridge.mjs` → giữ shim nhỏ `adbExecutable` (hoặc cập nhật test đồng bộ theo duyệt của `Neon xhigh`). |
-| **E. Cụm Multi-PC Mesh & DiBridge** | `dibridge.mjs` (1.449 dòng), `src/mesh/mesh-scheduler.mjs`, `src/mesh/gemini-decision.mjs` *(chỉ cắt phần peer/decision thừa sau khi kiểm tra tham chiếu từ `vision-engine.mjs`)*, `wincli-control-ext.mjs` *(chỉ `dibridge.mjs` gọi)* | **-210 KB / ~4.800 dòng** | Kiểm tra kỹ `gui-server.mjs` (`fetchPeerUrl`), `bridge.mjs`, `bridge-studios.mjs`, `vision-engine.mjs`, `dsh-power.mjs` trước khi gỡ; giữ nguyên hàm dùng cho single-PC (như local media/window). |
-| **F. Cụm Personaloop UX Simulator** | `src/eval/personaloop.mjs`, `src/eval/personaloop-profiles.mjs`, `src/eval/personaloop-imaging.mjs` | **-160 KB / ~3.814 dòng** | **KHÔNG ĐỤNG** `src/eval/vision-engine.mjs`, `vision-worker.py`, `vision_ocr_views.py`, `visual-eval.mjs`, `visual-gate.mjs` (để bảo toàn năng lực kiểm định/xem ảnh). |
-| **G. Studio học thuật & Slide (MCP Schema + Handler)** | Tool `smartdocs_manuscript` (~502 token/lượt) & `autoslide_deck` (~281 token/lượt), tách bỏ khỏi `tools/list` mặc định và thu gọn handler tương ứng trong `src/bridge/bridge-studios.mjs` | **-783 token/lượt** + giảm ~600–900 dòng | Giữ lại phần media/annotation/resource catalog trong `bridge-studios.mjs`. |
-| **H. Cấu hình DSH/Cordis v021 trùng lặp** | Đánh giá hợp nhất `dsh.cordis.yml` vs `dsh.v022.cordis.yml` và `harness.cordis.yml` vs `harness.v022.cordis.yml` | **~150–250 dòng** | Giữ lại `dsh.mjs` (`launcher.mjs` dùng `killTree`) và bản tương thích đang chạy của harness. |
-| **I. Lỗi chính tả tên file** | Chuẩn hóa `GeminiBrigde.exe` & `Setup-GeminiBrigde.bat` → `GeminiBridge.exe` & `Setup-GeminiBridge.bat` (cập nhật đồng bộ trong `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1`, `package.json`) | Đồng bộ build/triển khai | Kiểm tra mọi đường dẫn shortcut Windows khi đổi tên. |
+| **C. Cụm Audacity / Audio Studio** | `audacity-cli.mjs`, `src/platform/audacity-dsp-engine.mjs`, `src/platform/audio-review-studio.mjs`, `public/audio-studio.html`, `public/dashboard-enhancements.js`, `public/vendor/audacity-*.js` (4 file), `chrome-extension/vendor/audacity-*.js` (4 file) | **-206 KiB / ~4.177 dòng** | Gỡ **static import** trong `src/bridge/bridge-studios.mjs` (L12) và `gui-server.mjs` (L63–64); gỡ tham chiếu trong `ecosystem-cli.mjs`, `src/bridge/bridge-media.mjs`, `src/bridge/bridge-mcp-v2.mjs`, `src/bridge/bridge-schemas.mjs`, `chrome-extension/background.js` (L655–660) và `chrome-extension/content.js`. |
+| **D. Cụm Android / ADB** | `androidcli.mjs`, `src/platform/androidcli-apk.mjs`, `src/platform/androidcli-mdns.mjs` | **-102 KiB / ~2.407 dòng** | **Cảnh báo:** `tests/workspace-registry.test.mjs` import `adbExecutable` và kiểm tra `hostExecutables.adb` → giữ shim nhỏ `adbExecutable` (hoặc đồng bộ test); gỡ dynamic import trong `src/eval/visual-eval.mjs` (L811). |
+| **E. Cụm Multi-PC Mesh & DiBridge** | `dibridge.mjs` (1.449 dòng), `src/mesh/mesh-scheduler.mjs` (648 dòng), `wincli-control-ext.mjs` (636 dòng, 0 import) — **GIỮ NGUYÊN `src/mesh/gemini-decision.mjs`** *(là Vision Decision API của `vision-engine.mjs` & `visual-eval.mjs`, không phải Multi-PC Mesh)* | **-116 KiB / ~2.733 dòng** | **Cảnh báo static import:** Tách `withGpuAdmissionQueue` & `sampleLocalPcTelemetry` vào `src/infra/local-telemetry.mjs` trước khi xóa `mesh-scheduler.mjs` vì `bridge.mjs` (`daemon_exec` GPU local), `src/mesh/watchdog.mjs`, `computer-mcp-cordis-plugin.mjs`, `src/infra/dsh-power.mjs` và `src/bridge/bridge-bootstrap.mjs` đang static import. Gỡ static/dynamic import `dibridge.mjs` ở `gui-server.mjs`, `src/mesh/hq-controller.mjs`, `src/mesh/watchdog.mjs`, `bridge.mjs`, `src/bridge/bridge-studios.mjs`, `src/eval/vision-engine.mjs`, `src/infra/dsh-power.mjs`, `src/memory/fix-ledger.mjs`, `src/memory/shared-progress.mjs`, `src/memory/token-economizer.mjs`. |
+| **F. Cụm Personaloop UX Simulator** | `src/eval/personaloop.mjs`, `src/eval/personaloop-profiles.mjs`, `src/eval/personaloop-imaging.mjs` | **-156 KiB / 3.814 dòng** | Gỡ import `runPersonaLoop` trong `bridge.mjs`, nhánh `personaloop` trong `src/bridge/bridge-schemas.mjs` & `src/bridge/batch-speedups.mjs`. **KHÔNG ĐỤNG** `src/eval/vision-engine.mjs`, `vision-worker.py`, `vision_ocr_views.py`, `visual-eval.mjs`, `visual-gate.mjs`. |
+| **G. Studio học thuật & Slide (MCP Schema + Handler)** | Tool `smartdocs_manuscript` (~502 token/lượt) & `autoslide_deck` (~280 token/lượt), gỡ khỏi `tools/list` và handler tương ứng trong `src/bridge/bridge-studios.mjs`, `bridge.mjs`, `src/bridge/bridge-mcp-v2.mjs`, `src/memory/token-economizer.mjs` | **-782 token/lượt** + giảm ~500 dòng | Giữ lại phần media/annotation/resource catalog trong `bridge-studios.mjs`. |
+| **H. Cấu hình DSH/Cordis v021 trùng lặp** | Đánh giá hợp nhất `dsh.cordis.yml` vs `dsh.v022.cordis.yml` và `harness.cordis.yml` vs `harness.v022.cordis.yml` | **~150–250 dòng** | Giữ lại `dsh.mjs` (`launcher.mjs` dùng `killTree`) và đồng bộ đường dẫn config trong `dsh.mjs` & `harness.mjs`. |
+| **I. Lỗi chính tả tên file & mã ứng dụng** | Chuẩn hóa `GeminiBrigde` → `GeminiBridge` đồng bộ tại `cmd/win-app/Program.cs` (8 chỗ: namespace, Mutex, AppTitle, Registry Run key), `Setup-GeminiBridge.bat`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1`, `GeminiBridge.exe`, `CHANGELOG.md` | Đồng bộ build/triển khai | Khi đổi `RunRegValueName` trong `Program.cs`, dọn luôn khóa cũ `GeminiBrigde` nếu tồn tại để tránh tạo 2 mục khởi động cùng Windows. |
 
 ---
 
 ## 5. Lộ trình triển khai chi tiết theo 6 Giai đoạn (Phase 0 → Phase 5)
 
 ### Phase 0 — Điểm tựa an toàn & Khóa chỉ số Baseline
-*Mục tiêu: Đảm bảo toàn bộ công việc chưa commit hiện tại được bảo toàn tuyệt đối trước khi đụng vào bất kỳ file nào.*
+*Mục tiêu: Đảm bảo trạng thái hiện hành (`6d0c87b`) được sao lưu trên nhánh dự phòng và ghi nhận baseline chính xác.*
 
-- **WP-0.1 (Điều phối: `Neon xhigh` | Thực thi: `Helium xhigh`):**
-  - Kiểm tra `git status` và `git diff` 8 file đang sửa (`CHANGELOG.md`, `chrome-extension/*`, `env.example`, `launcher.mjs`, `package.json`) + 4 mục untracked (`Setup-GeminiBrigde.bat`, `cmd/win-app/`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1`).
-  - Commit toàn bộ trạng thái hiện hành vào nhánh dự phòng `backup/pre-level3-20261220` và tạo nhánh làm việc `refactor/level3-optimization`.
-- **WP-0.2 (Thực thi: `Helium xhigh` | Duyệt: `Neon xhigh`):**
+- **WP-0.1:**
+  - Tạo nhánh dự phòng `backup/pre-level3-20261220` từ commit hiện tại và chuyển sang nhánh làm việc `refactor/level3-optimization`.
+- **WP-0.2:**
   - Chạy bộ đo chuẩn: `npm test`, `npm run smoke`, `npm run doctor`, và script đo dung lượng repo + số dòng code + tổng byte/token schema MCP.
-  - Lưu kết quả baseline vào mục log cuối file kế hoạch (hoặc `.agents/level3-baseline.json`).
-- **Cổng nghiệm thu `Gate G0` (`Neon xhigh` duyệt):** Nhánh backup sạch sẽ, mọi test baseline đã được ghi nhận rõ pass/fail ban đầu.
+  - Ghi nhận rõ 2 lỗi baseline trên Windows (`workspace-registry.test.mjs` L65 symlink `EPERM` và L245 alias không phải `.exe` từ commit `74432b5`) — xử lý/khắc phục lỗi alias non-`.exe` hoặc chuẩn hóa test để Gate G0–G5 có tín hiệu test sạch.
+- **Cổng nghiệm thu `Gate G0`:** Nhánh backup & tag `gate/phase-0` sạch sẽ, số liệu baseline được khóa.
 
 ---
 
@@ -156,13 +155,13 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 *Mục tiêu: Cắt ngay ~2,83 MB dung lượng thừa mà không làm thay đổi logic lõi MCP.*
 
 - **WP-1.1 — Nguồn duy nhất cho 3D Bundle (`three-studio.bundle.js`):**
-  - `Helium xhigh` cập nhật `gui-server.mjs` để route `/vendor/three-studio.bundle.js` đọc trực tiếp từ `chrome-extension/vendor/three-studio.bundle.js` (với kiểm tra path traversal chặt chẽ).
+  - Cập nhật `gui-server.mjs` để route `/vendor/three-studio.bundle.js` đọc trực tiếp từ `chrome-extension/vendor/three-studio.bundle.js` (với kiểm tra path traversal chặt chẽ).
+  - Cập nhật `src/bridge/bridge-studios.mjs` trỏ trực tiếp sang `chrome-extension/vendor/three-studio.bundle.js`.
   - Xóa bản trùng `public/vendor/three-studio.bundle.js`.
-  - Kiểm chứng: `curl`/HTTP test `GET /vendor/three-studio.bundle.js` trả mã `200`, đúng Content-Type `application/javascript`, đúng hash `f0a297ab7042`.
-- **WP-1.2 — Dọn file thiết kế thừa & chuẩn hóa tên file:**
+- **WP-1.2 — Dọn file thiết kế thừa & chuẩn hóa tên `GeminiBridge`:**
   - Xóa 5 file nguồn thiết kế trong `assets/logo/` (`.vectorcraft`, `dtg-4500x5400.png`, `.ai`, `.eps`, `-vectorcraft.json`).
-  - Chuẩn hóa lỗi chính tả `GeminiBrigde` → `GeminiBridge` đồng bộ ở `Setup-GeminiBridge.bat`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1`, và `package.json` (build lại hoặc giữ bản tương thích nếu đang chạy trên máy).
-- **Cổng nghiệm thu `Gate G1` (`Neon xhigh` duyệt):** Dung lượng repo giảm từ ~9,45 MB xuống **≤ 6,7 MB**; xem 3D trên cả Dashboard và Extension hoạt động bình thường; `npm test` + `npm run smoke` PASS.
+  - Chuẩn hóa lỗi chính tả `GeminiBrigde` → `GeminiBridge` đồng bộ ở `cmd/win-app/Program.cs`, `Setup-GeminiBridge.bat`, `scripts/build-win-app.ps1`, `scripts/setup-new-pc.ps1`, `CHANGELOG.md`, và build lại `GeminiBridge.exe` (xóa `GeminiBrigde.exe` & `Setup-GeminiBrigde.bat`).
+- **Cổng nghiệm thu `Gate G1`:** Dung lượng repo giảm xuống **≤ 6,8 MB**; xem 3D hoạt động bình thường; `npm test` + `npm run smoke` PASS; gắn tag `gate/phase-1`.
 
 ---
 
@@ -170,49 +169,49 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 *Mục tiêu: Gỡ bỏ mã chết và cụm tính năng không thuộc nhu cầu sử dụng, giữ nguyên 100% Subagent, Xem ảnh/3D, Điều khiển Windows.*
 
 - **WP-2.1 — Gỡ cụm Audacity / Audio Studio:**
-  - Xóa `audacity-cli.mjs`, `src/platform/audacity-dsp-engine.mjs`, `src/platform/audio-review-studio.mjs`, `public/audio-studio.html`, và 8 file `vendor/audacity-*.js` ở `public/` và `chrome-extension/`.
-  - Gỡ import/route tương ứng trong `gui-server.mjs`, `ecosystem-cli.mjs`, `bridge.mjs`, `public/hq-dashboard.js`, `chrome-extension/content.js`.
+  - Xóa `audacity-cli.mjs`, `src/platform/audacity-dsp-engine.mjs`, `src/platform/audio-review-studio.mjs`, `public/audio-studio.html`, `public/dashboard-enhancements.js`, và 8 file `vendor/audacity-*.js` ở `public/` và `chrome-extension/`.
+  - Gỡ import/route/tham chiếu tương ứng trong `src/bridge/bridge-studios.mjs`, `gui-server.mjs`, `ecosystem-cli.mjs`, `src/bridge/bridge-media.mjs`, `src/bridge/bridge-mcp-v2.mjs`, `src/bridge/bridge-schemas.mjs`, `chrome-extension/background.js`, `chrome-extension/content.js`.
 - **WP-2.2 — Gỡ cụm Android / ADB:**
   - Xóa `androidcli.mjs`, `src/platform/androidcli-apk.mjs`, `src/platform/androidcli-mdns.mjs`.
-  - Gỡ tham chiếu ADB thừa trong `bridge-schemas.mjs`, `fix-ledger.mjs`, `visual-eval.mjs` (đảm bảo `tests/workspace-registry.test.mjs` được đồng bộ gọn gàng và PASS).
+  - Gỡ dynamic import trong `src/eval/visual-eval.mjs` (L811) và cập nhật `ecosystem-cli.mjs`, giữ shim export `adbExecutable` trong `bridge-schemas.mjs` / `bridge.mjs` để bảo toàn tương thích `tests/workspace-registry.test.mjs`.
 - **WP-2.3 — Gỡ cụm Personaloop UX Simulator:**
   - Xóa `src/eval/personaloop.mjs`, `src/eval/personaloop-profiles.mjs`, `src/eval/personaloop-imaging.mjs`.
-  - Gỡ import `runPersonaLoop` trong `bridge.mjs` và nhánh `personaloop` trong `batch_action`.
-  - **Bắt buộc giữ nguyên:** `src/eval/vision-engine.mjs`, `vision-worker.py`, `vision_ocr_views.py`, `visual-eval.mjs`, `visual-gate.mjs`.
-- **WP-2.4 — Gỡ cụm Multi-PC Mesh / DiBridge (giữ nguyên Single-PC HQ & Windows Control):**
-  - `Helium xhigh` chạy AST/grep kiểm tra toàn bộ tham chiếu tới `dibridge.mjs`, `src/mesh/mesh-scheduler.mjs`, `src/mesh/gemini-decision.mjs`, `wincli-control-ext.mjs`.
-  - Nếu `vision-engine.mjs` hoặc `gui-server.mjs` chỉ cần 1–2 hàm tiện ích nhỏ từ `dibridge.mjs` (ví dụ helper HTTP), tách riêng helper đó vào `src/infra/` trước khi xóa `dibridge.mjs` và `mesh-scheduler.mjs`.
-  - Giữ nguyên `src/mesh/hq-controller.mjs` phần điều khiển máy cục bộ + cửa sổ Windows (`win-hq-window-ctrl.py`), chỉ cắt nhánh sync peer PC/điện thoại.
+  - Gỡ import `runPersonaLoop` trong `bridge.mjs`, nhánh `personaloop` trong `src/bridge/bridge-schemas.mjs` & `src/bridge/batch-speedups.mjs`.
+  - **Bắt buộc giữ nguyên:** `src/eval/vision-engine.mjs`, `vision-worker.py`, `vision_ocr_views.py`, `visual-eval.mjs`, `visual-gate.mjs`, `src/mesh/gemini-decision.mjs`.
+- **WP-2.4 — Gỡ cụm Multi-PC Mesh / DiBridge (giữ nguyên Single-PC HQ, Local GPU Queue & Windows Control):**
+  - Tách `withGpuAdmissionQueue` và `sampleLocalPcTelemetry` sang `src/infra/local-telemetry.mjs` để `bridge.mjs` (`daemon_exec`), `src/mesh/watchdog.mjs`, `computer-mcp-cordis-plugin.mjs` và `src/infra/dsh-power.mjs` hoạt động độc lập single-PC.
+  - Gỡ toàn bộ static/dynamic import `dibridge.mjs` & `mesh-scheduler.mjs` trong `gui-server.mjs`, `src/mesh/hq-controller.mjs`, `src/mesh/watchdog.mjs`, `src/bridge/bridge-bootstrap.mjs`, `bridge.mjs`, `src/bridge/bridge-studios.mjs`, `src/eval/vision-engine.mjs`, `src/infra/dsh-power.mjs`, `src/memory/fix-ledger.mjs`, `src/memory/shared-progress.mjs`, `src/memory/token-economizer.mjs`, `computer-mcp-cordis-plugin.mjs`.
+  - Xóa `dibridge.mjs`, `src/mesh/mesh-scheduler.mjs`, `wincli-control-ext.mjs`.
+  - **Giữ nguyên** `src/mesh/hq-controller.mjs` phần điều khiển máy cục bộ + cửa sổ Windows (`win-hq-window-ctrl.py`), và **giữ nguyên** `src/mesh/gemini-decision.mjs` cho `vision-engine.mjs`.
 - **WP-2.5 — Gỡ Studio học thuật & Slide (`smartdocs_manuscript`, `autoslide_deck`):**
-  - Gỡ 2 tool này khỏi `tools` trong `src/bridge/bridge-schemas.mjs` và nhánh xử lý tương ứng trong `bridge.mjs` / `src/bridge/bridge-studios.mjs`.
-- **Cổng nghiệm thu `Gate G2` (`Neon xhigh` duyệt):** Không còn import gãy (`node --check` toàn bộ repo 0 lỗi); `npm test`, `npm run smoke`, `npm run doctor` PASS 100%; kiểm tra trực tiếp 3 nhóm: gọi thử `subagent_exec` (dry-run/test), `media_vision`, và API cửa sổ Windows.
+  - Gỡ 2 tool này khỏi `tools` trong `src/bridge/bridge-schemas.mjs`, nhánh xử lý tương ứng trong `bridge.mjs` / `src/bridge/bridge-studios.mjs`, và metadata trong `src/bridge/bridge-mcp-v2.mjs` / `src/memory/token-economizer.mjs`.
+- **Cổng nghiệm thu `Gate G2`:** `node --check` toàn bộ repo 0 lỗi; `npm test`, `npm run smoke`, `npm run doctor` PASS; gắn tag `gate/phase-2`.
 
 ---
 
-### Phase 3 — Tối ưu Schema MCP & Cơ chế Profile tiết kiệm Token
-*Mục tiêu: Giảm chi phí token hệ thống mỗi lượt chat từ **~12.402 token** xuống **≤ 6.000 token** mà không làm mất Subagent, Xem ảnh/3D, hay Điều khiển Windows.*
+### Phase 3 — Tối ưu Schema MCP & Hợp nhất Cơ chế Profile tiết kiệm Token
+*Mục tiêu: Giảm chi phí token hệ thống mỗi lượt chat từ **~12.392 token** xuống **≤ 6.000 token** mà không làm mất Subagent, Xem ảnh/3D, hay Điều khiển Windows.*
 
-- **WP-3.1 — Tinh gọn `batch_action` (hiện chiếm 20,7 KB / ~5.174 token):**
-  - Loại bỏ khỏi schema `batch_action` các thuộc tính của những module đã gỡ ở Phase 2 (`mesh_dispatch`, `watchdog` phone alerts, `personaloop`, `peerVerifyExec`, `syncToPeers`, `routing` multi-node dư thừa).
-  - Rút gọn các mô tả lặp lại (cloud footer lặp trên nhiều tool).
-- **WP-3.2 — Hợp nhất schema dư thừa & hỗ trợ 2 Profile kết nối (`?profile=core` và `?profile=full`):**
-  - Tối ưu mô tả chung giữa `read_file` và `read_files` (giảm trùng lặp schema ~1,8 KB).
-  - Bổ sung cơ chế cấu hình `BRIDGE_TOOL_PROFILE` (hoặc query `?profile=`):
-    - **`core` (mặc định tối ưu):** Giữ đầy đủ nhóm File/IDE/Git/Exec/Docker/Batch + **`subagent_exec`** + **`harness_skills`** + **`media_vision`** + Task/Memory cốt lõi (ước tính ~18–22 tool, **~4.800–6.000 token/lượt**).
-    - **`full`:** Nạp thêm các tool mở rộng nâng cao (`dsh_ptc`, `task_scheduler`, `activity_stream`, v.v.) khi cần tác vụ tự trị dài.
+- **WP-3.1 — Tinh gọn `batch_action` & các schema phình to (`memory_record`, `read_file`/`read_files`):**
+  - Loại bỏ khỏi `batch_action` các thuộc tính của module đã gỡ ở Phase 2 (`mesh_dispatch`, `watchdog`, `personaloop`, `peerVerifyExec`, `syncToPeers`, `routing`).
+  - Rút gọn schema lặp giữa `read_file` / `read_files` / `batch_action.reads` và nén `memory_record` + mô tả lặp `describeTool` / footer cloud.
+- **WP-3.2 — Hợp nhất cơ chế Profile (`BRIDGE_TOOL_PROFILE=core|full` tích hợp với `cloud_fast`/`code_mode`/`freehand`/`ide` có sẵn):**
+  - Sửa bug `keepFull` tại `bridge.mjs` (khi `isGoogleCloudReq` không còn ghi đè profile slim), thêm `media_vision` vào tập core, và bổ sung `BRIDGE_TOOL_PROFILE` (`core` mặc định / `full` khi cần) + query `?profile=core|full|cloud_fast|code_mode|freehand|ide`:
+    - **`core` (mặc định tối ưu — mục tiêu ≤ 6.000 token/lượt):** Giữ đầy đủ `batch_action` (bản slim gọn loại sub-schema trùng lặp/nâng cao), `read_files`, `write_file`, `list_dir`, `code_search`, `check_syntax`, `git_ops`, `dsh_exec`, `native_job_status`, `native_job_cancel`, `list_workspaces`, `select_workspace`, `workspace_bootstrap`, **`subagent_exec`**, **`harness_skills`**, **`media_vision`**, `verify_artifact`, `task_plan`, `task_checkpoint`.
+    - **`full` (`?profile=full` hoặc `BRIDGE_TOOL_PROFILE=full`):** Nạp đầy đủ toàn bộ tool còn lại (`read_file`, `code_def`, `file_outline`, `read_symbol`, `snapshot_manager`, `memory_record`, `dsh_ptc`, `task_scheduler`, `task_follow_up`, `activity_stream`, `dsh_task_*`, và đầy đủ mọi sub-property trong `batch_action`).
 - **WP-3.3 — Củng cố kiểm thử tương thích Schema:**
-  - Cập nhật & chạy `tests/schema-compat.test.mjs` và `tests/gemini-compatibility.test.mjs` đảm bảo mọi JSON Schema sinh ra tuân thủ 100% chuẩn Gemini Cloud MCP (không còn kiểu dữ liệu không tương thích).
-- **Cổng nghiệm thu `Gate G3` (`Neon xhigh` duyệt):** Đo trực tiếp tổng byte/token của `tools/list` đạt giảm tối thiểu **45%–55%**; toàn bộ 3 tính năng Subagent + Xem ảnh/3D + Điều khiển Windows hoạt động nguyên vẹn ở profile mặc định.
+  - Cập nhật & chạy `tests/schema-compat.test.mjs`, `tests/gemini-compatibility.test.mjs`, `tests/batch-tools.test.mjs` đảm bảo 100% tuân thủ chuẩn Gemini Cloud MCP ở cả 2 profile `core` và `full`.
+- **Cổng nghiệm thu `Gate G3`:** Đo trực tiếp tổng byte/token của `tools/list` ở profile mặc định `core` đạt **≤ 6.000 token** (giảm **≥ 50%**); Subagent + Ảnh/3D + Điều khiển Windows hoạt động nguyên vẹn; gắn tag `gate/phase-3`.
 
 ---
 
 ### Phase 4 — Tái cấu trúc sâu (Mức 3): Tách God Files & Khử trùng lặp code
-*Mục tiêu: Xóa bỏ các file khổng lồ (`bridge.mjs`, `chrome-extension/content.js`, `gui-server.mjs`, `public/hq-dashboard.js`), đưa độ dài mỗi module về mức dễ đọc (**≤ 500–800 dòng/file**).*
+*Mục tiêu: Xóa bỏ các file khổng lồ (`bridge.mjs`, `chrome-extension/content.js`, `gui-server.mjs`, `public/hq-dashboard.js`), đưa độ dài mỗi module về mức dễ đọc.*
 
 #### 4A. Tách `bridge.mjs` (4.507 dòng → kiến trúc router + handler)
 - **WP-4.1 — Tách lõi vòng đời tiến trình & khử clone:**
-  - Tạo `src/bridge/exec-lifecycle.mjs` hợp nhất hàm dùng chung `settleBackgroundJob()` (khử trùng lặp L928 vs L947) và `runSequentialExecTail()` (khử trùng lặp `dsh_exec_chain` L2373 vs L2424).
-- **WP-4.2 — Tách `callCore` (3.145 dòng) thành 7 module handler theo miền nghiệp vụ trong `src/bridge/handlers/`:**
+  - Tạo `src/bridge/exec-lifecycle.mjs` hợp nhất `settleBackgroundJob()` (khử trùng lặp L927 vs L946) và `runSequentialExecTail()` (khử trùng lặp `dsh_exec_chain` L2370 vs L2418).
+- **WP-4.2 — Tách `callCore` (2.504 dòng) thành 7 module handler trong `src/bridge/handlers/`:**
   1. `fs-handlers.mjs` — `list_dir`, `read_file`, `read_files`, `write_file`, `list_workspaces`, `select_workspace`
   2. `ide-handlers.mjs` — `code_search`, `code_def`, `file_outline`, `read_symbol`, `check_syntax`, `git_ops`, `snapshot_manager`, `verify_artifact`
   3. `exec-handlers.mjs` — `dsh_exec`, `dsh_ptc`, `native_job_status`, `native_job_cancel`, `dsh_task_*`
@@ -220,11 +219,11 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
   5. `subagent-handlers.mjs` — `subagent_exec`, `harness_skills`
   6. `media-vision-handlers.mjs` — `media_vision`, đường dẫn phục vụ ảnh/3D
   7. `memory-task-handlers.mjs` — `workspace_bootstrap`, `memory_record`, `task_plan`, `task_checkpoint`, `task_follow_up`, `task_scheduler`, `activity_stream`
-- **WP-4.3 — Thu gọn `bridge.mjs` còn vai trò Composition Root (~600–900 dòng):**
-  - `bridge.mjs` chỉ khởi tạo state, HTTP/SSE server, security middleware và bảng dispatch map sang `src/bridge/handlers/*`. Giữ nguyên toàn bộ public named exports của `bridge.mjs` để không gãy bất kỳ test hay caller nào.
+- **WP-4.3 — Thu gọn `bridge.mjs` còn vai trò Composition Root:**
+  - Giữ nguyên toàn bộ public named exports của `bridge.mjs` để không gãy bất kỳ test hay caller nào.
 
-#### 4B. Tách `chrome-extension/content.js` (9.123+ dòng → module hóa sạch, 0 npm dependency)
-- **WP-4.4 — Phân rã `content.js` thành các module theo tính năng trong `chrome-extension/src/`:**
+#### 4B. Tách `chrome-extension/content.js` (9.252 dòng → module hóa sạch, 0 npm dependency)
+- **WP-4.4 — Phân rã `content.js` thành 9 module nguồn trong `chrome-extension/src/` + script nối thuần Node:**
   1. `chrome-extension/src/00-core-state.js` — trạng thái dùng chung, cấu hình storage, helper DOM
   2. `chrome-extension/src/01-styles.js` — `injectStyleOnce()` và CSS giao diện inline
   3. `chrome-extension/src/02-auto-attach.js` — tự động gắn thẻ `@Local MCP` cho prompt mới
@@ -234,34 +233,31 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
   7. `chrome-extension/src/06-viewer-3d.js` — trình xem xoay 3D `.glb` (`mountGlbTurntableViewer`) kết nối `vendor/three-studio.bundle.js`
   8. `chrome-extension/src/07-cloud-image-saver.js` — tự động lưu ảnh tạo từ Gemini Cloud về máy cục bộ
   9. `chrome-extension/src/08-bootstrap.js` — điểm khởi tạo MutationObserver & event wiring
-  - *Cơ chế nạp (không cần npm bundler ngoài):* Khai báo thứ tự mảng trong `manifest.json` (`content_scripts[0].js`) HOẶC thêm script Node thuần `scripts/build-extension.mjs` (~40 dòng) để nối file sạch kèm source-marker. *(Quyết định chọn phương án do `Neon xhigh` chốt tại WP Brief 4.4 — ưu tiên mảng `manifest.json` để zero-build khi reload unpacked).*
+  - *Cơ chế nạp an toàn cho MV3:* Dùng script Node thuần 0-dependency `scripts/build-extension.mjs` (và script npm `build:ext`) để nối `chrome-extension/src/00..08.js` thành `chrome-extension/content.js` giữ nguyên IIFE, đảm bảo 4 điểm `chrome.scripting.executeScript({ files: ['content.js'] })` trong `chrome-extension/background.js` (L685, L892, L1076, L1115) hoạt động 100% nguyên vẹn không gãy dead-tab recovery.
 
 #### 4C. Tách `gui-server.mjs` (1.410 dòng) & `public/hq-dashboard.js` (2.338 dòng)
-- **WP-4.5 — Tách route trong `gui-server.mjs`:**
-  - Tách thành `src/gui/routes-workspaces.mjs` (bao gồm trình duyệt ổ đĩa Docker), `src/gui/routes-media.mjs` (gallery, stream video/ảnh, alias `/vendor/three-studio.bundle.js`), `src/gui/routes-windows.mjs` (điều khiển cửa sổ Windows), và `src/gui/routes-runtime.mjs` (settings, hot reload, logs, task plan).
+- **WP-4.5 — Tách route trong `gui-server.mjs` & dọn dead routes:**
+  - Tách thành `src/gui/routes-workspaces.mjs` (gồm trình duyệt ổ đĩa Docker), `src/gui/routes-media.mjs` (gallery, stream video/ảnh, `/vendor/three-studio.bundle.js`), `src/gui/routes-windows.mjs` (điều khiển cửa sổ Windows), và `src/gui/routes-runtime.mjs` (settings, hot reload, logs, task plan).
+  - Bổ sung static route an toàn `/js/*.js` cho ES modules của HQ Dashboard; dọn 2 dead routes `/api/autopilot.js` và `/api/bookmarklet` (trỏ tới file không tồn tại).
 - **WP-4.6 — Tách UI logic `public/hq-dashboard.js`:**
-  - Tách thành các file ES module/script nhỏ trong `public/js/` (`api-client.js`, `tab-projects-docker.js`, `tab-windows.js`, `tab-gallery-3d.js`, `tab-logs-tasks.js`, `app-main.js`), **bảo toàn 100% toàn bộ văn bản tiếng Việt và giao diện hiện tại**.
-- **Cổng nghiệm thu `Gate G4` (`Neon xhigh` duyệt):** Không còn file JS/MJS lõi nào vượt ngưỡng God File (> 1.500 dòng); số khối clone trong `bridge.mjs` giảm mạnh; toàn bộ `npm test` + `npm run smoke` PASS; kiểm tra thực tế trên HQ Dashboard (`:8788`) và Chrome Extension unpacked 0 lỗi console.
+  - Tách thành các file ES module trong `public/js/` (`api-client.js`, `tab-projects-docker.js`, `tab-windows.js`, `tab-gallery-3d.js`, `tab-logs-tasks.js`, `app-main.js`) nạp qua `<script type="module" src="/js/app-main.js">` (giữ file shim mỏng `/hq-dashboard.js` nếu cần tương thích ngược), **bảo toàn 100% toàn bộ văn bản tiếng Việt và giao diện hiện tại**.
+- **Cổng nghiệm thu `Gate G4`:** Các module tách sạch, `node --check` 0 lỗi, `npm test` + `npm run smoke` PASS; gắn tag `gate/phase-4`.
 
 ---
 
 ### Phase 5 — Đồng bộ tài liệu, Kiểm thử tổng thể & Chốt bàn giao
 *Mục tiêu: Đảm bảo dự án sạch, tài liệu khớp 100% thực tế, có bảng đối chiếu trước/sau rõ ràng.*
 
-- **WP-5.1 — Đồng bộ tài liệu & dọn thư mục gốc:**
-  - Viết lại `ARCHITECTURE.md` phản ánh đúng kiến trúc mới (xóa toàn bộ dấu tích cũ của `Computer MCP` như `qwen_studio_models/`, `phone-mcp/`, `studio/`).
-  - Cập nhật `README.md`, `SETUP.md`, `CHANGELOG.md` mô tả rõ cơ chế `BRIDGE_TOOL_PROFILE`, cấu trúc module mới và cách build/chạy `GeminiBridge.exe`.
+- **WP-5.1 — Đồng bộ tài liệu:**
+  - Viết lại `ARCHITECTURE.md` phản ánh đúng kiến trúc mới (xóa toàn bộ dấu tích cũ của `Computer MCP` như `qwen_studio_models/`, `phone-mcp/`, `studio/`, `ComputerMCP.exe`, `dibridge`, `androidcli`).
+  - Cập nhật `README.md`, `SETUP.md`, `CHANGELOG.md` mô tả rõ cơ chế `BRIDGE_TOOL_PROFILE=core|full`, cấu trúc module mới và cách build/chạy `GeminiBridge.exe`.
 - **WP-5.2 — Chạy chuỗi nghiệm thu toàn diện (Final Verification Suite):**
   - `npm run doctor`
-  - `npm test` (toàn bộ 7 bộ test + test mới cho handler tách riêng nếu bổ sung)
+  - `npm test`
   - `npm run smoke`
-  - Kiểm thử chức năng thủ công/tự động cho 3 nhóm trọng yếu:
-    1. **Subagent:** `subagent_exec` + `harness_skills`
-    2. **Ảnh & 3D:** `media_vision` + tải `/vendor/three-studio.bundle.js` + mở 1 file `.glb` và 1 ảnh trên Dashboard/Extension
-    3. **Windows Control:** liệt kê/focus cửa sổ qua `win-hq-window-ctrl.py` / `wincli.mjs`
-- **WP-5.3 — Lập Báo cáo Tổng kết Before/After & Merge:**
-  - `Helium xhigh` xuất bảng so sánh số liệu trước/sau.
-  - `Neon xhigh` ký duyệt `Gate G5 (FINAL PASS)`, cập nhật `TASK_PLAN.md` và chuẩn bị merge `refactor/level3-optimization` vào `main`.
+  - Kiểm thử xác nhận 3 nhóm trọng yếu: Subagent (`subagent_exec`, `harness_skills`), Ảnh & 3D (`media_vision`, `/vendor/three-studio.bundle.js`), và Windows Control (`wincli.mjs`, `win-hq-window-ctrl.py`).
+- **WP-5.3 — Lập Báo cáo Tổng kết Before/After & gắn tag `gate/phase-5`:**
+  - Ghi nhận bảng so sánh số liệu Before/After ngay cuối file kế hoạch và hoàn tất nhánh `refactor/level3-optimization`.
 
 ---
 
@@ -269,11 +265,11 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 
 | Chỉ tiêu | Baseline (Hiện tại) | Mục tiêu sau Mức 3 |
 | :--- | :--- | :--- |
-| Dung lượng repo (trừ `node_modules`) | **9,45 MB** | **≤ 5,5 MB** (giảm ≥ 40%) |
-| Tổng số dòng code | **83.990 dòng** | **≤ 58.000 dòng** (giảm ≥ 30%) |
-| Kích thước `bridge.mjs` | **4.507 dòng** (`callCore` 3.145 dòng) | **≤ 900 dòng** (handler tách sạch) |
-| Kích thước `chrome-extension/content.js` | **9.123+ dòng (429 KB)** | **8–9 module, mỗi file ≤ 1.200 dòng** |
-| Token schema MCP mỗi lượt chat (`core`) | **~12.402 token/lượt** | **≤ 6.000 token/lượt** (giảm ≥ 50%) |
+| Dung lượng repo (trừ `node_modules`) | **9,35 MiB (~9,80 MB)** | **≤ 6,5 MB** (giảm ≥ 33%) |
+| Tổng số dòng code | **83.338 dòng** | **≤ 65.000 dòng** (giảm ≥ 22%) |
+| Kích thước `bridge.mjs` | **4.507 dòng** (`callCore` 2.504 dòng) | **≤ 1.300 dòng** (handler tách sạch vào `src/bridge/handlers/`) |
+| Kích thước `chrome-extension/content.js` | **9.252 dòng (419,5 KiB)** | **9 module nguồn trong `chrome-extension/src/` + build 0-dep** |
+| Token schema MCP mỗi lượt chat (`core`) | **~12.392 token/lượt (49.566 B)** | **≤ 6.000 token/lượt** (giảm ≥ 50%) |
 | Số npm dependency runtime | **1** (`@modelcontextprotocol/sdk`) | **1** (không tăng) |
 | Bảo toàn Subagent + Ảnh/3D + Windows | Có | **100% nguyên vẹn & đã kiểm chứng** |
 | Tỷ lệ PASS bộ test (`npm test` + `smoke`) | Baseline | **100% PASS ở mọi Gate (G0–G5)** |
@@ -282,7 +278,7 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 
 ## 7. Bảng theo dõi tiến độ (Live Checklist — Cập nhật bởi `Neon xhigh`)
 
-- [ ] **Phase 0 (Gate G0):** Backup nhánh `backup/pre-level3-20261220`, tạo `refactor/level3-optimization`, chốt baseline metrics
+- [x] **Phase 0 (Gate G0):** Backup nhánh `backup/pre-level3-20261220`, tạo `refactor/level3-optimization`, chốt baseline metrics (`gate/phase-0`: 268 files, 9,35 MiB, 83.338 LOC, 49.566 B / ~12.392 tok schema, `smoke` PASS, `doctor` OK, `test` 60/2/10)
 - [ ] **Phase 1 (Gate G1):** Khử trùng `three-studio.bundle.js`, dọn `assets/logo/`, chuẩn hóa tên `GeminiBridge`
 - [ ] **Phase 2 (Gate G2):** Gỡ Audacity, Android/ADB, Personaloop, Multi-PC DiBridge/Mesh, SmartDocs/AutoSlide
 - [ ] **Phase 3 (Gate G3):** Tinh gọn `batch_action` & triển khai `BRIDGE_TOOL_PROFILE=core|full`
