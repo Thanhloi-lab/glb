@@ -1,5 +1,5 @@
 {
-  "builtAt": "2026-01-01T00:00:00.000Z",
-  "note": "Auto-populated on first `npm start` or `npm run docker:build` with your local Docker image sha256 digest",
-  "image": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  "builtAt": "2026-12-20T06:25:06.059Z",
+  "note": "Auto-built Computer MCP Docker sandbox image",
+  "image": "sha256:33ee543f7dbacb32f4771c1cb0a05bf9e486c4cbfba3898ff5c1c991aedb5c0d"
 }
