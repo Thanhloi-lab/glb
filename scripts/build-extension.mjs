@@ -25,13 +25,21 @@ if (!parts.length) {
 }
 
 const chunks = parts.map((file) => {
-  const body = fs.readFileSync(path.join(srcDir, file), 'utf8').replace(/\r\n/g, '\n');
+  const fullPath = path.join(srcDir, file);
+  execFileSync(process.execPath, ['--check', fullPath], { stdio: 'inherit' });
+  const body = fs.readFileSync(fullPath, 'utf8').replace(/\r\n/g, '\n');
   return `// === [module: chrome-extension/src/${file}] ===\n${body.trimEnd()}\n`;
 });
 
-const combined = chunks.join('\n');
+let joined = chunks.join('\n');
+if (!joined.includes('// @GLB_BOOT_GUARD')) {
+  console.error('Missing // @GLB_BOOT_GUARD marker in chrome-extension/src/00-core-state.js');
+  process.exit(1);
+}
+joined = joined.replace('// @GLB_BOOT_GUARD', 'if (__glbShouldAbortBoot()) return;');
+const combined = `(function() {\n${joined}\n})();\n`;
 fs.writeFileSync(outFile, combined, 'utf8');
 execFileSync(process.execPath, ['--check', outFile], { stdio: 'inherit' });
 
 const lines = combined.split('\n').length;
-console.log(`Built chrome-extension/content.js from ${parts.length} modules (${lines} lines, ${Buffer.byteLength(combined)} bytes) — syntax OK`);
+console.log(`Built chrome-extension/content.js from ${parts.length} modules (${lines} lines, ${Buffer.byteLength(combined)} bytes) — all source modules + bundle syntax OK`);

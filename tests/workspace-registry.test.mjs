@@ -72,9 +72,17 @@ test('invalid registry changes leave settings intact and links cannot replace th
     }
     await assert.rejects(b.call('select_workspace',{workspace:'dsh'}),/not configured/);
     await assert.rejects(b.call('select_workspace',{workspace:'other'}),/not configured|Invalid arguments/);
-    await fs.symlink(file,path.join(b.root,'.agents/workspaces.json'));
-    await assert.rejects(b.setWorkspaces({sample:directory}),/Links denied/);
-    assert.equal(await fs.readFile(file,'utf8'),'plain file');
+    let symlinkCreated=false;
+    try{
+      await fs.symlink(file,path.join(b.root,'.agents/workspaces.json'));
+      symlinkCreated=true;
+    }catch(err){
+      if(process.platform!=='win32'||err?.code!=='EPERM')throw err;
+    }
+    if(symlinkCreated){
+      await assert.rejects(b.setWorkspaces({sample:directory}),/Links denied/);
+      assert.equal(await fs.readFile(file,'utf8'),'plain file');
+    }
   }finally{await b.close();}
 });
 

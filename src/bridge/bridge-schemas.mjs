@@ -86,9 +86,9 @@ export const resolveCliExecutable=(envVal,posixName,winCandidates=[])=>{
     }
   }
   for(const c of winCandidates){
-    try{if(c&&path.isAbsolute(c)&&fsSync.statSync(c).isFile())return c;}catch{}
+    try{if(c&&path.isAbsolute(c)&&(process.platform!=='win32'||/\.exe$/i.test(c))&&fsSync.statSync(c).isFile())return c;}catch{}
   }
-  if(process.platform==='win32')return winCandidates[0]||path.join(userLocalAppData,'Programs',posixName,`${posixName}.exe`);
+  if(process.platform==='win32')return winCandidates.find(c=>c&&path.isAbsolute(c)&&/\.exe$/i.test(c))||path.join(userLocalAppData,'Programs',posixName,`${posixName}.exe`);
   return `/usr/local/bin/${posixName}`;
 };
 export const blenderExecutable=process.platform==='win32'
@@ -138,8 +138,8 @@ export const detectPythonScriptExecutable=(scriptName,envOverride)=>{
 export const hostExecutables=Object.freeze({
   node:process.execPath,
   git:resolveCliExecutable(process.env.GIT_BIN,'git',[String.raw`C:\Program Files\Git\cmd\git.exe`,String.raw`C:\Program Files\Git\bin\git.exe`,'/usr/bin/git','/usr/local/bin/git']),
-  npm:process.platform==='win32'?resolveCliExecutable(process.env.NPM_BIN,'npm',[String.raw`C:\Program Files\nodejs\npm.cmd`]):resolveCliExecutable(process.env.NPM_BIN,'npm',['/usr/local/bin/npm','/usr/bin/npm']),
-  npx:process.platform==='win32'?resolveCliExecutable(process.env.NPX_BIN,'npx',[String.raw`C:\Program Files\nodejs\npx.cmd`]):resolveCliExecutable(process.env.NPX_BIN,'npx',['/usr/local/bin/npx','/usr/bin/npx']),
+  npm:process.platform==='win32'?(process.env.NPM_BIN&&path.isAbsolute(process.env.NPM_BIN)&&/\.exe$/i.test(process.env.NPM_BIN)?process.env.NPM_BIN:process.execPath):resolveCliExecutable(process.env.NPM_BIN,'npm',['/usr/local/bin/npm','/usr/bin/npm']),
+  npx:process.platform==='win32'?(process.env.NPX_BIN&&path.isAbsolute(process.env.NPX_BIN)&&/\.exe$/i.test(process.env.NPX_BIN)?process.env.NPX_BIN:process.execPath):resolveCliExecutable(process.env.NPX_BIN,'npx',['/usr/local/bin/npx','/usr/bin/npx']),
   rg:resolveCliExecutable(process.env.RG_BIN,'rg',[path.join(userLocalAppData,'Microsoft','WinGet','Links','rg.exe'),'/usr/bin/rg','/usr/local/bin/rg']),
   python3:detectPythonExecutable(),
   agy:resolveCliExecutable(process.env.AGY_BIN,'agy',[defaultAgyExecutable,path.join(userLocalAppData,'agy','bin','agy.exe'),String.raw`C:\Users\Public\AppData\Local\agy\bin\agy.exe`]),

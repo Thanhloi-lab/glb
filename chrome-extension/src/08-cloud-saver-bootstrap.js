@@ -504,5 +504,4 @@
     return { ok: false, error: 'unknown_sandbox_rpc_action' };
   }
 
-})();
 

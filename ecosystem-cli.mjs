@@ -91,6 +91,13 @@ export function resolveEcosystemTools() {
 
 export function resolveBridgeAliasArgv(rawExec, executable, argv, cwd, bridgeDir) {
   const out = [...argv];
+  if (process.platform === 'win32' && (rawExec === 'npm' || rawExec === 'npx') && /node(?:\.exe)?$/i.test(executable)) {
+    const cliJs = firstExisting([
+      path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', `${rawExec}-cli.js`),
+      path.join(npmGlobalModules, 'npm', 'bin', `${rawExec}-cli.js`)
+    ]);
+    if (cliJs) return [cliJs, ...out];
+  }
   if (rawExec === 'wincli') return [path.join(bridgeDir, 'wincli.mjs'), ...out];
   if (rawExec === 'swarm-sandbox') return [path.join(bridgeDir, 'cloud-swarm-sandbox.mjs'), ...out];
   if (rawExec === 'mcp-hq' || rawExec === 'hq-cli') return [path.join(bridgeDir, 'hq-cli.mjs'), ...out];

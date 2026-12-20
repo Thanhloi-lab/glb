@@ -1,7 +1,8 @@
-// === [module: chrome-extension/src/00-core-state.js] ===
 (function() {
-  const EXT_VERSION = '7.7.6';
-  const bootedWithExtRuntime = Boolean(typeof chrome !== 'undefined' && chrome?.runtime?.id);
+// === [module: chrome-extension/src/00-core-state.js] ===
+const EXT_VERSION = '7.7.6';
+const bootedWithExtRuntime = Boolean(typeof chrome !== 'undefined' && chrome?.runtime?.id);
+function __glbShouldAbortBoot() {
   if (window._geminiAutoPilot) {
     const existingCtrl = window._geminiAutoPilotController;
     const isSameRelease = Boolean(
@@ -18,23 +19,26 @@
     if (!isSameRelease) {
       existingCtrl?.stop?.(`Upgrading to Auto-Pilot v${EXT_VERSION}`, true);
     } else if (bootedWithExtRuntime) {
-      return;
+      return true;
     } else {
       if (confirm(`Gemini Auto-Pilot v${EXT_VERSION} is active. Do you want to STOP it?`)) {
         existingCtrl?.stop?.('Stopped', true);
       }
-      return;
+      return true;
     }
   } else if (window._geminiAutoPilotController) {
     if (bootedWithExtRuntime && window._geminiAutoPilotController.extVersion === EXT_VERSION && window._geminiAutoPilotController.mcpBlankThinkingGuard === 2 && window._geminiAutoPilotController.mcpAutoTagGuard === 3) {
-      return;
+      return true;
     }
     try { window._geminiAutoPilotController.stop(`Restarting Auto-Pilot v${EXT_VERSION}`, true); } catch {}
   }
   if (((location.protocol !== 'https:' || location.hostname !== 'gemini.google.com') && window.__MCP_ALLOW_LOCAL_PREVIEW !== true) || window.top !== window || !document.body) {
     console.warn('[Auto-Pilot v7.0] Run in the top-level Gemini Web tab.');
-    return;
+    return true;
   }
+  return false;
+}
+if (__glbShouldAbortBoot()) return;
   const instanceId = 'ap_' + Date.now() + '_' + Math.random().toString(36).slice(2);
   const isExtensionContextDead = () => bootedWithExtRuntime && (!chrome?.runtime || !chrome.runtime.id);
   try {
