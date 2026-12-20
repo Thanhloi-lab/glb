@@ -1,5 +1,5 @@
 (function() {
-  const EXT_VERSION = '7.7.4';
+  const EXT_VERSION = '7.7.6';
   const bootedWithExtRuntime = Boolean(typeof chrome !== 'undefined' && chrome?.runtime?.id);
   if (window._geminiAutoPilot) {
     const existingCtrl = window._geminiAutoPilotController;
@@ -11,7 +11,8 @@
       existingCtrl.mcpIsolationGuard === 3 &&
       existingCtrl.mcpAnnotationGuard === 1 &&
       existingCtrl.mcpSchedulerGuard === 1 &&
-      existingCtrl.mcpBlankThinkingGuard === 2
+      existingCtrl.mcpBlankThinkingGuard === 2 &&
+      existingCtrl.mcpAutoTagGuard === 3
     );
     if (!isSameRelease) {
       existingCtrl?.stop?.(`Upgrading to Auto-Pilot v${EXT_VERSION}`, true);
@@ -24,7 +25,7 @@
       return;
     }
   } else if (window._geminiAutoPilotController) {
-    if (bootedWithExtRuntime && window._geminiAutoPilotController.extVersion === EXT_VERSION && window._geminiAutoPilotController.mcpBlankThinkingGuard === 2) {
+    if (bootedWithExtRuntime && window._geminiAutoPilotController.extVersion === EXT_VERSION && window._geminiAutoPilotController.mcpBlankThinkingGuard === 2 && window._geminiAutoPilotController.mcpAutoTagGuard === 3) {
       return;
     }
     try { window._geminiAutoPilotController.stop(`Restarting Auto-Pilot v${EXT_VERSION}`, true); } catch {}
@@ -43,6 +44,7 @@
   if (window._geminiMcpIconInterval) { clearInterval(window._geminiMcpIconInterval); window._geminiMcpIconInterval = null; }
   if (window._geminiMcpIconObserver) { window._geminiMcpIconObserver.disconnect(); window._geminiMcpIconObserver = null; }
   if (window._geminiAutoPilotInterval) { clearInterval(window._geminiAutoPilotInterval); window._geminiAutoPilotInterval = null; }
+  if (window._geminiAutoTagInterval) { clearInterval(window._geminiAutoTagInterval); window._geminiAutoTagInterval = null; }
   if (window._geminiAutoPilotObserver) { window._geminiAutoPilotObserver.disconnect(); window._geminiAutoPilotObserver = null; }
 
   const clickedButtons = new WeakSet();
@@ -6342,10 +6344,227 @@
     return false;
   }
 
+  // === Auto-Attach @Local MCP on Every New Prompt ===
+  const AUTO_TAG_STORAGE_KEY = 'glbAutoTagEnabled';
+  const SEND_BUTTON_SELECTOR = 'button[aria-label*="Send" i], button[aria-label*="Submit" i], button[aria-label*="Gửi" i], button[mattooltip*="Send" i], button[mattooltip*="Gửi" i], button.send-button, [data-test-id="send-button"], button[type="submit"]';
+  let lastMentionDebug = null;
+
+  function showGlbToast(text, tone = 'info') {
+    try {
+      const id = 'glb-inline-toast';
+      let el = document.getElementById(id);
+      if (!el) {
+        el = document.createElement('div');
+        el.id = id;
+        document.body.appendChild(el);
+      }
+      const colors = tone === 'ok'
+        ? 'background:#065f46;color:#ecfdf5;border:1px solid #34d399;'
+        : tone === 'warn'
+          ? 'background:#78350f;color:#fef3c7;border:1px solid #f59e0b;'
+          : 'background:#111827;color:#f9fafb;border:1px solid #4b5563;';
+      el.style.cssText = `position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:9px 14px;border-radius:10px;font:600 13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:90vw;text-align:center;pointer-events:none;transition:opacity .2s ease;opacity:1;${colors}`;
+      el.textContent = text;
+      clearTimeout(el._hideTimer);
+      el._hideTimer = setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => { try { el.remove(); } catch {} }, 250);
+      }, tone === 'ok' ? 2400 : 4500);
+    } catch {}
+  }
+  let autoTagEnabled = true;
+  let autoTagInFlight = false;
+  let autoTagSubmitInFlight = false;
+  let bypassAutoTagSubmitUntil = 0;
+  let autoTagDismissedInDraft = false;
+  let autoTagSawCardInDraft = false;
+  let autoTagLastAttemptAt = 0;
+  let autoTagLastUrl = location.href;
+  let autoTagTimer = null;
+
+  function loadAutoTagSetting() {
+    try {
+      const localRaw = localStorage.getItem(AUTO_TAG_STORAGE_KEY);
+      if (localRaw === 'false') autoTagEnabled = false;
+      else if (localRaw === 'true') autoTagEnabled = true;
+    } catch {}
+    if (typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
+      try {
+        chrome.storage.local.get({ [AUTO_TAG_STORAGE_KEY]: true }, res => {
+          if (chrome.runtime?.lastError) return;
+          autoTagEnabled = res?.[AUTO_TAG_STORAGE_KEY] !== false;
+          try { localStorage.setItem(AUTO_TAG_STORAGE_KEY, String(autoTagEnabled)); } catch {}
+          if (autoTagEnabled) scheduleAutoTagCheck(300, 'storage_init');
+        });
+      } catch {}
+    } else if (autoTagEnabled) {
+      scheduleAutoTagCheck(300, 'storage_init');
+    }
+  }
+
+  function setAutoTagEnabled(nextVal) {
+    autoTagEnabled = Boolean(nextVal);
+    try { localStorage.setItem(AUTO_TAG_STORAGE_KEY, String(autoTagEnabled)); } catch {}
+    if (typeof chrome !== 'undefined' && chrome.storage?.local?.set) {
+      try { chrome.storage.local.set({ [AUTO_TAG_STORAGE_KEY]: autoTagEnabled }); } catch {}
+    }
+    if (autoTagEnabled) {
+      autoTagDismissedInDraft = false;
+      autoTagLastAttemptAt = 0;
+      scheduleAutoTagCheck(120, 'toggle_on');
+    }
+  }
+
+  function moveCaretToEnd(el) {
+    if (!el) return;
+    try {
+      el.focus();
+      if (el.matches?.('textarea, input')) {
+        const len = (el.value || '').length;
+        el.setSelectionRange?.(len, len);
+        return;
+      }
+      const sel = window.getSelection?.();
+      if (!sel) return;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      range.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch {}
+  }
+
+  function scheduleAutoTagCheck(delayMs = 350, reason = 'scheduled') {
+    if (!autoTagEnabled) return;
+    clearTimeout(autoTagTimer);
+    autoTagTimer = setTimeout(() => {
+      autoTagTimer = null;
+      void maybeAutoTagComposer(reason);
+    }, delayMs);
+  }
+
+  async function maybeAutoTagComposer(reason = 'loop') {
+    if (!autoTagEnabled || autoTagInFlight || autoTagSubmitInFlight || mentionLockPromise || inserting || pending) return false;
+    if (!isFixture && document.visibilityState === 'hidden') return false;
+    if (location.href !== autoTagLastUrl) {
+      autoTagLastUrl = location.href;
+      autoTagDismissedInDraft = false;
+      autoTagSawCardInDraft = false;
+      autoTagLastAttemptAt = 0;
+    }
+    const ed = findPromptEditor();
+    if (!ed || !visible(ed) || !enabled(ed)) return false;
+    const existingCards = getEditorMentionCards(ed);
+    if (existingCards.length > 0) {
+      autoTagSawCardInDraft = true;
+      return false;
+    }
+    if (autoTagDismissedInDraft) return false;
+    if (generating() && reason !== 'toggle_on' && reason !== 'focus') return false;
+    if (editorText(ed, false)) return false;
+    if (reason === 'loop' || reason === 'interval') {
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl !== document.body && activeEl !== ed && !ed.contains(activeEl) && activeEl.matches?.('input, textarea, [contenteditable="true"]')) {
+        return false;
+      }
+      const selText = String(window.getSelection?.()?.toString() || '').trim();
+      if (selText.length > 0) return false;
+    }
+    const nowTs = Date.now();
+    if (reason !== 'toggle_on' && reason !== 'focus' && (nowTs - autoTagLastAttemptAt) < 2500) return false;
+
+    autoTagInFlight = true;
+    autoTagLastAttemptAt = nowTs;
+    try {
+      const conns = detectActiveConnectors();
+      const targets = Array.isArray(conns) && conns.length ? conns : ['Local MCP'];
+      const updated = await ensureMcpMentions(ed, targets, { ignoreStopEpoch: true });
+      const finalEd = updated || findPromptEditor();
+      if (finalEd && getEditorMentionCards(finalEd).length > 0) {
+        autoTagSawCardInDraft = true;
+        moveCaretToEnd(finalEd);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      autoTagInFlight = false;
+    }
+  }
+
+  function findActiveSendButton(editor) {
+    const composerRoot = editor?.closest?.(COMPOSER_SELECTOR) || editor?.parentElement || document;
+    let sendBtns = [...(composerRoot.querySelectorAll?.(SEND_BUTTON_SELECTOR) || [])].filter(enabled);
+    if (!sendBtns.length) {
+      sendBtns = [...document.querySelectorAll(SEND_BUTTON_SELECTOR)].filter(enabled);
+    }
+    return sendBtns[sendBtns.length - 1] || null;
+  }
+
+  function shouldInterceptSubmitForAutoTag(ed) {
+    if (!autoTagEnabled || autoTagDismissedInDraft || autoTagSubmitInFlight) return false;
+    if (Date.now() < bypassAutoTagSubmitUntil) return false;
+    if (!ed || !visible(ed) || !enabled(ed)) return false;
+    if (isMentionMenuOpen()) return false;
+    if (getEditorMentionCards(ed).length > 0) return false;
+    if (!editorText(ed, false)) return false;
+    return true;
+  }
+
+  async function triggerSendAfterAutoTag(editor) {
+    bypassAutoTagSubmitUntil = Date.now() + 1800;
+    await delay(140, true);
+    const ed = findPromptEditor() || editor;
+    const sendBtn = findActiveSendButton(ed);
+    if (sendBtn) {
+      triggerClick(sendBtn);
+    } else if (ed) {
+      try {
+        const enterOpts = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true, composed: true };
+        ed.dispatchEvent(new KeyboardEvent('keydown', enterOpts));
+        ed.dispatchEvent(new KeyboardEvent('keyup', enterOpts));
+      } catch {}
+    }
+    autoTagDismissedInDraft = false;
+    autoTagSawCardInDraft = false;
+    autoTagLastAttemptAt = 0;
+    scheduleAutoTagCheck(1200, 'after_submit');
+    if (!active()) {
+      lastUserEditAt = 0;
+      setTimeout(() => { if (!active() && window._geminiAutoPilotController === controller) resume('Auto-resumed after auto-tag send'); }, 250);
+    }
+  }
+
+  async function interceptAndAttachBeforeSubmit(ed) {
+    if (autoTagSubmitInFlight) return;
+    autoTagSubmitInFlight = true;
+    try {
+      const conns = detectActiveConnectors();
+      const targets = Array.isArray(conns) && conns.length ? conns : ['Local MCP'];
+      const updated = await ensureMcpMentions(ed, targets, { ignoreStopEpoch: true });
+      await triggerSendAfterAutoTag(updated || findPromptEditor() || ed);
+    } catch {
+      await triggerSendAfterAutoTag(findPromptEditor() || ed);
+    } finally {
+      autoTagSubmitInFlight = false;
+    }
+  }
+
   function onUserInput(event) {
     if (event.isTrusted && event.composedPath().some(el => el.matches?.(EDITOR_SELECTOR + ', rich-textarea, [contenteditable], textarea, input'))) {
-      if (!inserting) {
+      if (!inserting && !autoTagSubmitInFlight) {
         lastUserEditAt = Date.now();
+        const ed = findPromptEditor();
+        if (ed) {
+          const cards = getEditorMentionCards(ed);
+          if (cards.length > 0) {
+            autoTagSawCardInDraft = true;
+          } else if (autoTagSawCardInDraft) {
+            // User intentionally deleted the auto-attached card for this message
+            autoTagDismissedInDraft = true;
+          }
+        }
         stop('User editing; restart manually');
       }
     }
@@ -6363,19 +6582,55 @@
         }
       }
     }
-    if (active() || event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     if (document.querySelector('at-mentions-menu, at-mentions-menu-v2')) return;
     if (inEditor) {
-      lastUserEditAt = 0;
-      setTimeout(() => { if (!active() && window._geminiAutoPilotController === controller) resume('Auto-resumed after user prompt'); }, 250);
+      const ed = findPromptEditor();
+      if (shouldInterceptSubmitForAutoTag(ed)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        void interceptAndAttachBeforeSubmit(ed);
+        return;
+      }
+      autoTagDismissedInDraft = false;
+      autoTagSawCardInDraft = false;
+      autoTagLastAttemptAt = 0;
+      scheduleAutoTagCheck(900, 'after_submit');
+      if (!active()) {
+        lastUserEditAt = 0;
+        setTimeout(() => { if (!active() && window._geminiAutoPilotController === controller) resume('Auto-resumed after user prompt'); }, 250);
+      }
     }
   }
 
   function onUserSubmitClick(event) {
-    if (active() || !event.isTrusted) return;
-    if (event.composedPath().some(el => el.matches?.('button[aria-label*="Send" i], button[aria-label*="Submit" i], button.send-button, [data-test-id="send-button"]'))) {
-      lastUserEditAt = 0;
-      setTimeout(() => { if (!active() && window._geminiAutoPilotController === controller) resume('Auto-resumed after user send'); }, 250);
+    if (!event.isTrusted) return;
+    if (event.composedPath().some(el => el.matches?.(SEND_BUTTON_SELECTOR))) {
+      const ed = findPromptEditor();
+      if (shouldInterceptSubmitForAutoTag(ed)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        event.stopPropagation();
+        void interceptAndAttachBeforeSubmit(ed);
+        return;
+      }
+      autoTagDismissedInDraft = false;
+      autoTagSawCardInDraft = false;
+      autoTagLastAttemptAt = 0;
+      scheduleAutoTagCheck(900, 'after_submit');
+      if (!active()) {
+        lastUserEditAt = 0;
+        setTimeout(() => { if (!active() && window._geminiAutoPilotController === controller) resume('Auto-resumed after user send'); }, 250);
+      }
+    }
+  }
+
+  function onEditorFocusIn(event) {
+    if (!autoTagEnabled) return;
+    const inEditor = event.composedPath?.().some(el => el.matches?.(EDITOR_SELECTOR + ', rich-textarea, [contenteditable="true"], textarea'));
+    if (inEditor) {
+      scheduleAutoTagCheck(180, 'focus');
     }
   }
 
@@ -6389,7 +6644,7 @@
     clearInterval(window._geminiAutoPilotInterval);
     window._geminiAutoPilotInterval = setInterval(loop, isFixture ? 1000 : 450);
     const forceBtn = document.getElementById('gemini-autopilot-force');
-    if (forceBtn) forceBtn.textContent = `▶ ${shortConn()}`;
+    if (forceBtn) forceBtn.textContent = '▶ Chạy tiếp';
     updateBadge();
     void loop();
     return true;
@@ -6408,6 +6663,9 @@
       document.removeEventListener('input', onUserInput, true);
       document.removeEventListener('keydown', onUserSubmitKey, true);
       document.removeEventListener('click', onUserSubmitClick, true);
+      document.removeEventListener('focusin', onEditorFocusIn, true);
+      clearTimeout(autoTagTimer);
+      if (window._geminiAutoTagInterval) { clearInterval(window._geminiAutoTagInterval); window._geminiAutoTagInterval = null; }
       if (window._geminiMcpIconObserver) { window._geminiMcpIconObserver.disconnect(); window._geminiMcpIconObserver = null; }
       document.getElementById('gemini-autopilot-badge')?.remove();
     } else {
@@ -6762,7 +7020,7 @@
 
   function getComposerChipBarCards(editor) {
     if (!editor) return [];
-    const composer = editor.closest?.('rich-textarea, input-container, .input-area, .input-area-container, .text-input-field, .chat-input-container');
+    const composer = editor.closest?.('rich-textarea, input-container, .input-area, .input-area-container, .text-input-field, .chat-input-container, form, [class*="composer" i], [class*="input-box" i]') || editor.parentElement?.parentElement;
     if (!composer || composer === document.body) return [];
     const candidates = [...composer.querySelectorAll(CHIP_SELECTOR + ', button, [role="button"], span[class*="chip" i], div[class*="chip" i]')];
     const out = [];
@@ -6883,8 +7141,16 @@
   }
 
   function isMentionMenuOpen() {
-    const menus = document.querySelectorAll('at-mentions-menu, at-mentions-menu-v2, .ql-mention-list-container, .cdk-overlay-container [role="listbox"], .cdk-overlay-container [role="menu"]');
-    return [...menus].some(visible);
+    const sel = 'at-mentions-menu, at-mentions-menu-v2, .ql-mention-list-container, .cdk-overlay-container [role="listbox"], .cdk-overlay-container [role="menu"], [role="listbox"], [role="menu"], [aria-label*="mention" i], [popover]:popover-open';
+    for (const root of collectAllRoots(document)) {
+      for (const el of root.querySelectorAll?.(sel) || []) {
+        if (!visible(el)) continue;
+        if (el.closest?.('nav, aside, [role="navigation"], bard-mode-switcher, #gemini-autopilot-badge')) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width >= 40 && rect.height >= 24) return true;
+      }
+    }
+    return false;
   }
 
   function closeMentionMenuIfOpen(editor) {
@@ -6900,46 +7166,56 @@
     const targetNorm = normalizeConnectorLabel(canonicalConnectorLabel(targetConnector));
     if (!targetNorm) return null;
     const boundedTitleRe = new RegExp('^' + escapeRegExpStr(targetNorm) + '(?!\\s*\\d)(?:\\b|\\s|$)', 'i');
-    const containers = document.querySelectorAll(
+    const itemSel =
       'at-mentions-menu [role="option"], at-mentions-menu [role="menuitem"], at-mentions-menu mat-option, at-mentions-menu button, at-mentions-menu li, ' +
       'at-mentions-menu-v2 [role="option"], at-mentions-menu-v2 [role="menuitem"], at-mentions-menu-v2 mat-option, at-mentions-menu-v2 button, at-mentions-menu-v2 li, ' +
       '.ql-mention-list-container [role="option"], .ql-mention-list-container li, ' +
-      '.cdk-overlay-container [role="option"], .cdk-overlay-container [role="menuitem"], .cdk-overlay-container mat-option, .cdk-overlay-container button, .cdk-overlay-container li'
-    );
+      '.cdk-overlay-container [role="option"], .cdk-overlay-container [role="menuitem"], .cdk-overlay-container mat-option, .cdk-overlay-container button, .cdk-overlay-container li, ' +
+      '[role="listbox"] [role="option"], [role="listbox"] button, [role="listbox"] li, ' +
+      '[role="menu"] [role="menuitem"], [role="menu"] button, [role="menu"] li, ' +
+      '[popover]:popover-open [role="option"], [popover]:popover-open [role="menuitem"], [popover]:popover-open button, [popover]:popover-open li';
 
     let fallbackMatch = null;
-    for (const item of containers) {
-      if (!visible(item) || editor?.contains(item)) continue;
-      const rect = item.getBoundingClientRect();
-      if (rect.height < 8 || rect.height > 160) continue;
+    const roots = collectAllRoots(document);
+    for (const root of roots) {
+      const containers = root.querySelectorAll?.(itemSel) || [];
+      for (const item of containers) {
+        if (!visible(item) || editor?.contains(item)) continue;
+        if (item.closest?.('nav, aside, [role="navigation"], #gemini-autopilot-badge')) continue;
+        const rect = item.getBoundingClientRect();
+        if (rect.height < 8 || rect.height > 160) continue;
 
-      const leaves = [item, ...item.querySelectorAll('span, div, strong, b, p')];
-      for (const leaf of leaves) {
-        if (leaf !== item && leaf.children && leaf.children.length > 0) continue;
-        const leafNorm = normalizeConnectorLabel(leaf.textContent);
-        if (leafNorm === targetNorm) {
+        const leaves = [item, ...item.querySelectorAll('span, div, strong, b, p')];
+        for (const leaf of leaves) {
+          if (leaf !== item && leaf.children && leaf.children.length > 0) continue;
+          const leafNorm = normalizeConnectorLabel(leaf.textContent);
+          if (leafNorm === targetNorm) {
+            return item;
+          }
+        }
+
+        const ariaNorm = normalizeConnectorLabel(item.getAttribute('aria-label') || '');
+        const rowNorm = normalizeConnectorLabel(item.textContent || '');
+        if (ariaNorm === targetNorm || rowNorm === targetNorm) {
           return item;
         }
-      }
-
-      const ariaNorm = normalizeConnectorLabel(item.getAttribute('aria-label') || '');
-      const rowNorm = normalizeConnectorLabel(item.textContent || '');
-      if (ariaNorm === targetNorm || rowNorm === targetNorm) {
-        return item;
-      }
-      if (!fallbackMatch && (boundedTitleRe.test(ariaNorm) || boundedTitleRe.test(rowNorm))) {
-        fallbackMatch = item;
+        if (!fallbackMatch && (boundedTitleRe.test(ariaNorm) || boundedTitleRe.test(rowNorm))) {
+          fallbackMatch = item;
+        }
       }
     }
 
     if (!fallbackMatch) {
-      for (const el of document.querySelectorAll('at-mentions-menu *, at-mentions-menu-v2 *, .cdk-overlay-container div, .cdk-overlay-container span')) {
-        if (!visible(el) || editor?.contains(el)) continue;
-        if ([...(el.children || [])].some(c => normalizeConnectorLabel(c.textContent) === targetNorm)) continue;
-        if (normalizeConnectorLabel(el.textContent) === targetNorm) {
-          const rect = el.getBoundingClientRect();
-          if (rect.height >= 8 && rect.height <= 140) {
-            return el.closest('[role="option"], [role="menuitem"], mat-option, button, li') || el.parentElement || el;
+      for (const root of roots) {
+        for (const el of root.querySelectorAll?.('at-mentions-menu *, at-mentions-menu-v2 *, .cdk-overlay-container div, .cdk-overlay-container span, [role="listbox"] *, [role="menu"] *, [popover]:popover-open *') || []) {
+          if (!visible(el) || editor?.contains(el)) continue;
+          if (el.closest?.('nav, aside, [role="navigation"], #gemini-autopilot-badge')) continue;
+          if ([...(el.children || [])].some(c => normalizeConnectorLabel(c.textContent) === targetNorm)) continue;
+          if (normalizeConnectorLabel(el.textContent) === targetNorm) {
+            const rect = el.getBoundingClientRect();
+            if (rect.height >= 8 && rect.height <= 140) {
+              return el.closest('[role="option"], [role="menuitem"], mat-option, button, li') || el.parentElement || el;
+            }
           }
         }
       }
@@ -6998,13 +7274,32 @@
   }
 
   function insertEditorChars(editor, textStr) {
+    if (editor.matches?.('textarea, input')) {
+      const proto = editor.tagName === 'INPUT' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      const start = Number.isInteger(editor.selectionStart) ? editor.selectionStart : 0;
+      const end = Number.isInteger(editor.selectionEnd) ? editor.selectionEnd : start;
+      const prev = editor.value || '';
+      const next = prev.slice(0, start) + textStr + prev.slice(end);
+      if (setter) setter.call(editor, next);
+      else editor.value = next;
+      const pos = start + textStr.length;
+      try { editor.setSelectionRange?.(pos, pos); } catch {}
+      editor.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: textStr }));
+      return;
+    }
+    const beforeLen = (editor.textContent || '').length;
     let ok = false;
     try {
       ok = Boolean(document.execCommand('insertText', false, textStr));
     } catch { ok = false; }
-    if (!ok) {
+    const afterLen = (editor.textContent || '').length;
+    if (!ok || afterLen === beforeLen) {
+      try {
+        editor.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, composed: true, inputType: 'insertText', data: textStr }));
+      } catch {}
       const sel = editor.getRootNode().getSelection?.() || window.getSelection();
-      if (sel && sel.rangeCount > 0) {
+      if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
         const r = sel.getRangeAt(0);
         const tn = document.createTextNode(textStr);
         r.insertNode(tn);
@@ -7017,6 +7312,7 @@
         block.append(document.createTextNode(textStr));
       }
       editor.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: textStr }));
+      try { document.dispatchEvent(new Event('selectionchange')); } catch {}
     }
   }
 
@@ -7036,24 +7332,48 @@
 
   let mentionLockPromise = null;
 
-  async function ensureSingleMcpMention(editor, targetConnector = 'Local MCP') {
+  async function ensureSingleMcpMention(editor, targetConnector = 'Local MCP', opts = {}) {
     const connectorLabel = canonicalConnectorLabel(targetConnector) || 'Local MCP';
-    const isEditableHost = editor && (editor.isContentEditable || editor.hasAttribute?.('contenteditable')) && !editor.matches?.('textarea, input');
-    if (!isEditableHost || !editor.classList?.contains('ql-editor') || config.useMcpMention === false) return editor;
+    const isTextarea = Boolean(editor && editor.matches?.('textarea, input'));
+    const isEditableHost = Boolean(editor && (isTextarea || editor.isContentEditable || editor.hasAttribute?.('contenteditable')));
+    if (!isEditableHost || config.useMcpMention === false) {
+      lastMentionDebug = { reason: 'not_editable', tag: editor?.tagName || 'none', cls: String(editor?.className || '').slice(0, 60), hasFocus: document.hasFocus(), menuOpened: false, optionFound: false };
+      return editor;
+    }
 
     cleanupEditorMentions(editor);
-    if (hasMention(editor, connectorLabel)) return editor;
+    if (hasMention(editor, connectorLabel)) {
+      lastMentionDebug = { reason: 'already_attached', tag: editor.tagName, cls: String(editor.className || '').slice(0, 60), hasFocus: document.hasFocus(), menuOpened: false, optionFound: true };
+      return editor;
+    }
 
+    const ignoreStopEpoch = Boolean(opts?.ignoreStopEpoch);
     const entryStopEpoch = stopEpoch;
+    const isAborted = () => isExtensionContextDead() || (!ignoreStopEpoch && stopEpoch !== entryStopEpoch);
+    const origTextareaValue = isTextarea ? (editor.value || '') : null;
     let selectedCard = false;
+    let sawMenuOpen = false;
+    let sawOption = false;
     try {
-      const preElements = new Set(editor.querySelectorAll('*'));
+      const preElements = new Set(isTextarea ? [] : editor.querySelectorAll('*'));
 
       // Step 1: Focus & insert '@' alone to open Gemini's @-mentions popup cleanly
       inserting = true;
       try {
         try { editor.focus({ preventScroll: true }); } catch { try { editor.focus(); } catch {} }
-        placeCaretAfterExistingCards(editor);
+        if (isTextarea) {
+          const val = editor.value || '';
+          if (val.trim()) {
+            const proto = editor.tagName === 'INPUT' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+            const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+            const padded = ' ' + val.replace(/^[ \t\u00A0]+/, '');
+            if (setter) setter.call(editor, padded);
+            else editor.value = padded;
+          }
+          try { editor.setSelectionRange?.(0, 0); } catch {}
+        } else {
+          placeCaretAfterExistingCards(editor);
+        }
         try {
           editor.dispatchEvent(new KeyboardEvent('keydown', { key: '@', code: 'Digit2', keyCode: 50, which: 50, shiftKey: true, bubbles: true, cancelable: true, composed: true }));
         } catch {}
@@ -7065,41 +7385,52 @@
         inserting = false;
       }
 
-      // Step 2: Poll up to 360ms for '@' popup & check if target card option is already visible
+      // Step 2: Poll up to 1200ms for '@' popup & check if target card option is visible (breaks early once menu opens)
       let option = null;
-      for (let i = 0; i < 6; i++) {
+      let menuOpenTicks = 0;
+      for (let i = 0; i < 20; i++) {
         await delay(60, true);
-        if (stopEpoch !== entryStopEpoch) return editor;
+        if (isAborted()) return editor;
+        invalidateCachedDocRoots();
         patchMcpConnectorIcons();
         editor = findPromptEditor() || editor;
         option = findMentionOption(editor, connectorLabel);
-        if (option) break;
+        if (option) { sawOption = true; sawMenuOpen = true; break; }
+        if (isMentionMenuOpen()) {
+          sawMenuOpen = true;
+          menuOpenTicks++;
+          if (menuOpenTicks >= 4) break;
+        }
       }
 
       // Step 3: ONLY type filter characters if the '@' autocomplete menu is ACTUALLY OPEN! Never dump plain 'Local MCP' text when menu didn't open!
-      if (!option && stopEpoch === entryStopEpoch && isMentionMenuOpen()) {
+      if (!option && !isAborted() && isMentionMenuOpen()) {
+        sawMenuOpen = true;
         const firstWord = connectorLabel.split(/\s+/)[0];
         inserting = true;
         try { insertEditorChars(editor, firstWord); } finally { inserting = false; }
-        for (let i = 0; i < 6; i++) {
-          await delay(55, true);
-          if (stopEpoch !== entryStopEpoch) return editor;
+        for (let i = 0; i < 8; i++) {
+          await delay(60, true);
+          if (isAborted()) return editor;
+          invalidateCachedDocRoots();
           patchMcpConnectorIcons();
           editor = findPromptEditor() || editor;
           option = findMentionOption(editor, connectorLabel);
-          if (option) break;
+          if (option) { sawOption = true; break; }
         }
         // Only type remaining suffix (e.g. ' MCP 2') if still not visible after first word
-        if (!option && stopEpoch === entryStopEpoch && isMentionMenuOpen() && connectorLabel.length > firstWord.length) {
+        if (!option && !isAborted() && isMentionMenuOpen() && connectorLabel.length > firstWord.length) {
           const rest = connectorLabel.slice(firstWord.length);
           inserting = true;
           try { insertEditorChars(editor, rest); } finally { inserting = false; }
-          for (let i = 0; i < 6; i++) {
-            await delay(55, true);
+          for (let i = 0; i < 8; i++) {
+            await delay(60, true);
+            if (isAborted()) return editor;
+            invalidateCachedDocRoots();
             patchMcpConnectorIcons();
             editor = findPromptEditor() || editor;
             option = findMentionOption(editor, connectorLabel);
-            if (option) break;
+            if (option) { sawOption = true; break; }
           }
         }
       }
@@ -7154,7 +7485,19 @@
       }
     } finally {
       editor = findPromptEditor() || editor;
-      if (!selectedCard && editor && !editor.matches?.('textarea, input')) {
+      if (!selectedCard && editor && isTextarea && origTextareaValue !== null) {
+        const wasIns = inserting;
+        inserting = true;
+        try {
+          const proto = editor.tagName === 'INPUT' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+          if (setter) setter.call(editor, origTextareaValue);
+          else editor.value = origTextareaValue;
+          editor.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'deleteContentBackward', data: null }));
+        } finally {
+          inserting = wasIns;
+        }
+      } else if (!selectedCard && editor && !editor.matches?.('textarea, input')) {
         const wasIns = inserting;
         inserting = true;
         try {
@@ -7173,6 +7516,14 @@
           inserting = wasIns;
         }
       }
+      lastMentionDebug = {
+        reason: selectedCard ? 'attached' : (sawOption ? 'click_not_verified' : (sawMenuOpen ? 'option_not_found' : 'menu_did_not_open')),
+        tag: editor?.tagName || 'none',
+        cls: String(editor?.className || '').slice(0, 60),
+        hasFocus: document.hasFocus(),
+        menuOpened: sawMenuOpen,
+        optionFound: sawOption
+      };
       closeMentionMenuIfOpen(editor);
       cleanupEditorMentions(editor);
     }
@@ -7180,7 +7531,7 @@
     return findPromptEditor() || editor;
   }
 
-  async function ensureMcpMentions(editor, targetConnectors = ['Local MCP']) {
+  async function ensureMcpMentions(editor, targetConnectors = ['Local MCP'], opts = {}) {
     if (mentionLockPromise) {
       try { await mentionLockPromise; } catch {}
       editor = findPromptEditor() || editor;
@@ -7193,7 +7544,7 @@
         editor = findPromptEditor() || editor;
         if (!editor) return null;
         if (hasMention(editor, conn)) continue;
-        editor = await ensureSingleMcpMention(editor, conn);
+        editor = await ensureSingleMcpMention(editor, conn, opts);
         if (!editor) return null;
       }
       cleanupEditorMentions(editor);
@@ -8452,6 +8803,7 @@
       patchMcpConnectorIcons();
       hydrateAllResponses();
       autoSaveCloudImagesInDOM();
+      void maybeAutoTagComposer('loop');
     }
     const lastResp = latestResponse();
     const currText = lastResp ? responseProgressSignature(lastResp) : '';
@@ -8628,10 +8980,21 @@
     mcpBlankThinkingGuard: 2,
     mcpIsolationGuard: 3,
     mcpAnnotationGuard: 1,
-    mcpSchedulerGuard: 1
+    mcpSchedulerGuard: 1,
+    mcpAutoTagGuard: 3
   };
   window._geminiAutoPilotController = controller;
   window._geminiAutoPilotInterval = setInterval(loop, isFixture ? 1000 : 800);
+  window._geminiAutoTagInterval = setInterval(() => {
+    if (isExtensionContextDead()) {
+      clearInterval(window._geminiAutoTagInterval);
+      window._geminiAutoTagInterval = null;
+      return;
+    }
+    if (autoTagEnabled && document.visibilityState !== 'hidden') {
+      void maybeAutoTagComposer('interval');
+    }
+  }, 1500);
   function onCrossWorldStop(e) {
     if (e?.detail?.instanceId && e.detail.instanceId !== instanceId) {
       stop('Superseded by newer Auto-Pilot instance', true);
@@ -8642,18 +9005,34 @@
   document.addEventListener('input', onUserInput, true);
   document.addEventListener('keydown', onUserSubmitKey, true);
   document.addEventListener('click', onUserSubmitClick, true);
+  document.addEventListener('focusin', onEditorFocusIn, true);
+  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !changes?.[AUTO_TAG_STORAGE_KEY]) return;
+      autoTagEnabled = changes[AUTO_TAG_STORAGE_KEY].newValue !== false;
+      try { localStorage.setItem(AUTO_TAG_STORAGE_KEY, String(autoTagEnabled)); } catch {}
+      if (autoTagEnabled) {
+        autoTagDismissedInDraft = false;
+        autoTagLastAttemptAt = 0;
+        scheduleAutoTagCheck(150, 'toggle_on');
+      }
+    });
+  }
+  loadAutoTagSetting();
   preseedSettledResponsesAtBoot();
   void loop();
   console.log('[Auto-Pilot v6.3] Zero-Click Always-Allow + O(1) Engine + Inline Local Media Renderer Active.');
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (window._geminiAutoPilotController !== controller) return false;
       if (!msg || msg.target !== 'MCP_POPUP_CONTROL') return false;
       if (msg.action === 'status') {
         const ed = findPromptEditor();
         sendResponse({
           ok: true,
           active: active(),
+          autoTagEnabled,
           version: EXT_VERSION,
           connectors: detectActiveConnectors(),
           approvedCount,
@@ -8662,6 +9041,22 @@
           hasEditor: Boolean(ed),
           attachedCards: ed ? getEditorMentionCards(ed).map(c => canonicalConnectorLabel(c.textContent)) : []
         });
+        return false;
+      }
+      if (msg.action === 'set_auto_tag') {
+        setAutoTagEnabled(Boolean(msg.enabled));
+        if (autoTagEnabled) {
+          maybeAutoTagComposer('toggle_on').then(() => {
+            const ed = findPromptEditor();
+            sendResponse({
+              ok: true,
+              autoTagEnabled,
+              attachedCards: ed ? getEditorMentionCards(ed).map(c => canonicalConnectorLabel(c.textContent)) : []
+            });
+          }).catch(() => sendResponse({ ok: true, autoTagEnabled }));
+          return true;
+        }
+        sendResponse({ ok: true, autoTagEnabled });
         return false;
       }
       if (msg.action === 'resume') {
@@ -8703,12 +9098,34 @@
         const ed = findPromptEditor();
         const conns = Array.isArray(msg.connectors) && msg.connectors.length ? msg.connectors : detectActiveConnectors();
         if (!ed) {
-          sendResponse({ ok: false, error: 'Open a Gemini chat box first' });
+          sendResponse({ ok: false, error: 'Hãy mở một cuộc trò chuyện trên Gemini trước.' });
           return false;
         }
-        ensureMcpMentions(ed, conns).then(updated => {
+        autoTagDismissedInDraft = false;
+        const deferMs = Number(msg.deferMs || 0);
+        const runTag = async () => {
+          if (deferMs > 0) await delay(deferMs, true);
+          const liveEd = findPromptEditor() || ed;
+          const updated = await ensureMcpMentions(liveEd, conns, { ignoreStopEpoch: true });
           const cards = updated ? getEditorMentionCards(updated).map(c => canonicalConnectorLabel(c.textContent)) : [];
-          sendResponse({ ok: true, attachedCards: cards });
+          if (cards.length > 0) {
+            autoTagSawCardInDraft = true;
+            moveCaretToEnd(updated);
+            if (msg.showToast) showGlbToast(`✓ Đã gắn thẻ: ${cards.join(', ')}`, 'ok');
+          } else if (msg.showToast) {
+            const d = lastMentionDebug || {};
+            showGlbToast(`Chưa gắn được @Local MCP (${d.reason || 'unknown'} · ${d.tag || '?'} · focus:${d.hasFocus} · menu:${d.menuOpened}). Hãy gõ @ trong ô chat để thử.`, 'warn');
+          }
+          return { cards, debug: lastMentionDebug };
+        };
+        if (deferMs > 0) {
+          sendResponse({ ok: true, deferred: true });
+          void runTag();
+          return false;
+        }
+        runTag().then(({ cards, debug }) => {
+          const diagnostic = cards.length ? '' : `Chưa gắn được (${debug?.reason || 'unknown'} · ${debug?.tag || '?'} · menu:${debug?.menuOpened}). Hãy gõ @ trong ô chat để kiểm tra.`;
+          sendResponse({ ok: true, attachedCards: cards, diagnostic, debug });
         }).catch(err => sendResponse({ ok: false, error: String(err) }));
         return true;
       }

@@ -79,8 +79,14 @@ const detectSignedInTailscale = () => {
   return { bin, domain: '' };
 };
 
+const cloudflareDomain = String(process.env.CLOUDFLARE_DOMAIN || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+const cloudflareToken = String(process.env.CLOUDFLARE_TUNNEL_TOKEN || '').trim();
+
 if (tunnelProvider === 'auto') {
-  if (process.env.NGROK_DOMAIN) {
+  if (cloudflareDomain || cloudflareToken) {
+    cloudflaredBin = detectCloudflaredBin();
+    tunnelProvider = 'cloudflare';
+  } else if (process.env.NGROK_DOMAIN) {
     tunnelProvider = 'ngrok';
   } else {
     const ts = detectSignedInTailscale();
@@ -108,7 +114,13 @@ if (tunnelProvider === 'ngrok') {
   }
 } else if (tunnelProvider === 'cloudflare') {
   cloudflaredBin = cloudflaredBin || detectCloudflaredBin();
-  if (!cloudflaredBin) {
+  if (cloudflareDomain) {
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(cloudflareDomain)) {
+      throw Error('CLOUDFLARE_DOMAIN must be a valid hostname (e.g. mcp.anxin.online) without https:// or path');
+    }
+    domain = cloudflareDomain;
+  }
+  if (!cloudflaredBin && (cloudflareToken || !cloudflareDomain)) {
     console.warn('[GLB] cloudflared not found in PATH; falling back to TUNNEL_PROVIDER=local (127.0.0.1).');
     tunnelProvider = 'local';
     domain = process.env.LOCAL_DOMAIN || '127.0.0.1';
@@ -212,6 +224,7 @@ const redactLauncherErr = (val) => {
   let out = String(val?.stack || val?.message || val || '');
   if (bridge?.secret) out = out.split(bridge.secret).join('[REDACTED]');
   if (secret) out = out.split(secret).join('[REDACTED]');
+  if (cloudflareToken) out = out.split(cloudflareToken).join('[REDACTED]');
   return out;
 };
 process.on('unhandledRejection', (reason) => {
@@ -346,38 +359,83 @@ try {
     }
     tunnel.once('exit',()=>{if(!stopping)void stop(1);});
   } else if (tunnelProvider === 'cloudflare') {
-    tunnel = spawn(cloudflaredBin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${actualPort}`], {
-      cwd: REPO_ROOT,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, BRIDGE_SECRET: undefined }
-    });
-    const cfReady = await new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(false), 25000);
-      const onChunk = (chunk) => {
-        const text = String(chunk || '');
-        const m = text.match(/https:\/\/([a-z0-9-]+\.trycloudflare\.com)\b/i);
-        if (m) {
-          domain = m[1];
-          process.env.TAILSCALE_DOMAIN ||= domain;
-          clearTimeout(timer);
-          resolve(true);
-        }
-      };
-      tunnel.stdout.on('data', onChunk);
-      tunnel.stderr.on('data', onChunk);
-      tunnel.once('error', () => { clearTimeout(timer); resolve(false); });
-      tunnel.once('exit', () => { clearTimeout(timer); resolve(false); });
-    });
-    if (!cfReady && !stopping) {
-      console.warn('[Computer MCP] Cloudflare Quick Tunnel did not assign a URL in time; falling back to local mode (127.0.0.1).');
-      await killTree(tunnel);
-      tunnel = undefined;
-      tunnelProvider = 'local';
-      domain = process.env.LOCAL_DOMAIN || '127.0.0.1';
-    }
-    if (!stopping) {
-      await announceTunnelReady();
+    if (cloudflareToken) {
+      tunnel = spawn(cloudflaredBin, ['tunnel', '--no-autoupdate', 'run', '--token', cloudflareToken], {
+        cwd: REPO_ROOT,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, BRIDGE_SECRET: undefined, CLOUDFLARE_TUNNEL_TOKEN: undefined }
+      });
+      const namedReady = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(true), 12000);
+        const onChunk = (chunk) => {
+          const text = String(chunk || '');
+          if (/Registered tunnel connection|Connection .* registered/i.test(text)) {
+            clearTimeout(timer);
+            resolve(true);
+          }
+        };
+        tunnel.stdout.on('data', onChunk);
+        tunnel.stderr.on('data', onChunk);
+        tunnel.once('error', () => { clearTimeout(timer); resolve(false); });
+        tunnel.once('exit', () => { clearTimeout(timer); resolve(false); });
+      });
+      if (!namedReady && !stopping) {
+        console.warn('[GLB] Cloudflare Named Tunnel exited early; verify CLOUDFLARE_TUNNEL_TOKEN and falling back to local mode (127.0.0.1).');
+        await killTree(tunnel);
+        tunnel = undefined;
+        tunnelProvider = 'local';
+        domain = process.env.LOCAL_DOMAIN || '127.0.0.1';
+      } else if (domain) {
+        process.env.TAILSCALE_DOMAIN ||= domain;
+      }
+      if (!stopping) {
+        await announceTunnelReady();
+      }
+      tunnel?.once('exit', () => {
+        if (!stopping) console.warn('[GLB] Cloudflare Named Tunnel disconnected.');
+      });
+    } else if (cloudflareDomain) {
+      // External cloudflared Windows service / daemon already routes this fixed domain to 127.0.0.1:8787
+      domain = cloudflareDomain;
+      process.env.TAILSCALE_DOMAIN ||= domain;
+      if (!stopping) {
+        await announceTunnelReady();
+      }
+    } else {
+      tunnel = spawn(cloudflaredBin, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${actualPort}`], {
+        cwd: REPO_ROOT,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, BRIDGE_SECRET: undefined }
+      });
+      const cfReady = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(false), 25000);
+        const onChunk = (chunk) => {
+          const text = String(chunk || '');
+          const m = text.match(/https:\/\/([a-z0-9-]+\.trycloudflare\.com)\b/i);
+          if (m) {
+            domain = m[1];
+            process.env.TAILSCALE_DOMAIN ||= domain;
+            clearTimeout(timer);
+            resolve(true);
+          }
+        };
+        tunnel.stdout.on('data', onChunk);
+        tunnel.stderr.on('data', onChunk);
+        tunnel.once('error', () => { clearTimeout(timer); resolve(false); });
+        tunnel.once('exit', () => { clearTimeout(timer); resolve(false); });
+      });
+      if (!cfReady && !stopping) {
+        console.warn('[Computer MCP] Cloudflare Quick Tunnel did not assign a URL in time; falling back to local mode (127.0.0.1).');
+        await killTree(tunnel);
+        tunnel = undefined;
+        tunnelProvider = 'local';
+        domain = process.env.LOCAL_DOMAIN || '127.0.0.1';
+      }
+      if (!stopping) {
+        await announceTunnelReady();
+      }
     }
   } else if (tunnelProvider === 'tailscale') {
     if(process.env.TAILSCALE_RESET_ALL==='1'){

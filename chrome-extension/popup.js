@@ -11,16 +11,21 @@ const btnPrimary = document.getElementById('btn-primary-action');
 const btnPrimaryLabel = document.getElementById('btn-primary-label');
 const btnToggle = document.getElementById('btn-toggle-autopilot');
 const btnToggleLabel = document.getElementById('btn-toggle-label');
+const toggleAutoTagEl = document.getElementById('toggle-auto-tag');
 const btnCopyUrl = document.getElementById('btn-copy-url');
 const btnForceProceed = document.getElementById('btn-force-proceed');
 const btnOpenDashboard = document.getElementById('btn-open-dashboard');
 const btnCleanse = document.getElementById('btn-cleanse');
 
+const AUTO_TAG_STORAGE_KEY = 'glbAutoTagEnabled';
+const EXPECTED_CONTENT_VERSION = '7.7.6';
+
 const uiState = {
   bridgeOnline: false,
   mcpUrl: '',
   geminiTab: null,
-  autoPilotActive: false
+  autoPilotActive: false,
+  autoTagEnabled: true
 };
 
 function formatDisplayPath(rawPath) {
@@ -52,10 +57,11 @@ async function findGeminiTab() {
 async function ensureInjectedAndSend(tab, payload) {
   try {
     const res = await chrome.tabs.sendMessage(tab.id, { target: 'MCP_POPUP_CONTROL', ...payload });
-    if (res) return res;
+    const needsUpgrade = payload?.action === 'status' && res?.ok && (res.version !== EXPECTED_CONTENT_VERSION || typeof res.autoTagEnabled !== 'boolean');
+    if (res && !needsUpgrade) return res;
   } catch {}
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-  await new Promise(r => setTimeout(r, 180));
+  await new Promise(r => setTimeout(r, 220));
   return await chrome.tabs.sendMessage(tab.id, { target: 'MCP_POPUP_CONTROL', ...payload });
 }
 
@@ -80,7 +86,22 @@ function updateActionButtons() {
   }
 }
 
+async function loadAutoTagPreference() {
+  if (chrome?.storage?.local?.get) {
+    const res = await new Promise(resolve => {
+      try {
+        chrome.storage.local.get({ [AUTO_TAG_STORAGE_KEY]: true }, d => resolve(d || { [AUTO_TAG_STORAGE_KEY]: true }));
+      } catch {
+        resolve({ [AUTO_TAG_STORAGE_KEY]: true });
+      }
+    });
+    uiState.autoTagEnabled = res?.[AUTO_TAG_STORAGE_KEY] !== false;
+  }
+  if (toggleAutoTagEl) toggleAutoTagEl.checked = uiState.autoTagEnabled;
+}
+
 async function refreshStatus() {
+  await loadAutoTagPreference();
   // 1. Check local GLB Bridge & active workspace/URL
   try {
     const statusRes = await fetch('http://127.0.0.1:8788/api/status', { cache: 'no-store' });
@@ -124,6 +145,10 @@ async function refreshStatus() {
     const st = await ensureInjectedAndSend(tab, { action: 'status' });
     if (st?.ok) {
       uiState.autoPilotActive = Boolean(st.active);
+      if (typeof st.autoTagEnabled === 'boolean') {
+        uiState.autoTagEnabled = st.autoTagEnabled;
+        if (toggleAutoTagEl) toggleAutoTagEl.checked = st.autoTagEnabled;
+      }
       if (st.active) {
         const parts = [];
         if (st.approvedCount > 0) parts.push(`duyệt ${st.approvedCount}`);
@@ -160,6 +185,28 @@ async function refreshStatus() {
   updateActionButtons();
 }
 
+// Toggle Auto-Attach @Local MCP on every prompt
+toggleAutoTagEl?.addEventListener('change', async () => {
+  const enabled = Boolean(toggleAutoTagEl.checked);
+  uiState.autoTagEnabled = enabled;
+  if (chrome?.storage?.local?.set) {
+    try { await chrome.storage.local.set({ [AUTO_TAG_STORAGE_KEY]: enabled }); } catch {}
+  }
+  const tab = await findGeminiTab();
+  if (tab) {
+    try {
+      await ensureInjectedAndSend(tab, { action: 'set_auto_tag', enabled });
+    } catch {}
+  }
+  setFeedback(
+    enabled
+      ? 'Đã bật: mỗi câu hỏi mới sẽ tự gắn sẵn @Local MCP ở đầu ô chat.'
+      : 'Đã tắt tự gắn @Local MCP. Bạn có thể tự gõ @ hoặc bấm nút khi cần.',
+    enabled ? 'ok' : 'warn'
+  );
+  await refreshStatus();
+});
+
 // Primary button: Open Gemini OR Insert @Local MCP card
 btnPrimary.addEventListener('click', async () => {
   const tab = await findGeminiTab();
@@ -172,15 +219,22 @@ btnPrimary.addEventListener('click', async () => {
   }
 
   btnPrimary.disabled = true;
-  setFeedback('Đang gắn thẻ @Local MCP vào ô chat…');
+  setFeedback('Đang chuyển sang tab Gemini để gắn thẻ @Local MCP…');
   try {
     await chrome.tabs.update(tab.id, { active: true });
-    const res = await ensureInjectedAndSend(tab, { action: 'tag_now' });
+    if (tab.windowId) {
+      await chrome.windows?.update?.(tab.windowId, { focused: true }).catch(() => {});
+    }
+    const res = await ensureInjectedAndSend(tab, { action: 'tag_now', deferMs: 220, showToast: true });
+    if (res?.ok && res.deferred) {
+      window.close();
+      return;
+    }
     if (res?.ok) {
       if (res.attachedCards?.length) {
         setFeedback(`Đã gắn thẻ: ${res.attachedCards.join(', ')}`, 'ok');
       } else {
-        setFeedback('Đã kiểm tra ô chat. Nếu chưa thấy thẻ, hãy gõ @ để kiểm tra kết nối MCP.', 'warn');
+        setFeedback(res.diagnostic || 'Đã kiểm tra ô chat. Nếu chưa thấy thẻ, hãy gõ @ để kiểm tra kết nối MCP.', 'warn');
       }
     } else {
       setFeedback(res?.error || 'Hãy mở một cuộc trò chuyện trên Gemini trước.', 'warn');

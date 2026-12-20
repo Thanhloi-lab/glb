@@ -5,6 +5,12 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
 ## [Unreleased] — 2026-12-19
 
 ### Thêm mới (Added)
+- **Đóng gói ứng dụng Windows khay hệ thống `GeminiBrigde` (`cmd/win-app/Program.cs`, `scripts/build-win-app.ps1`, `GeminiBrigde.exe`) và bộ cài 1-click cho máy mới (`Setup-GeminiBrigde.bat`, `scripts/setup-new-pc.ps1`):**
+  - App desktop Windows gốc (~19 KB, không hiện cửa sổ đen CMD) chạy ngầm trên Khay hệ thống với icon GLB, tự mở giao diện bảng điều khiển dạng cửa sổ app riêng (`--app=http://127.0.0.1:8788`), tự quản lý `node launcher.mjs` + `cloudflared`, có menu chuột phải tiếng Việt (Mở bảng điều khiển, Sao chép link MCP, Mở Gemini Web, tick **Khởi động cùng Windows**, Khởi động lại, Thoát gọn toàn bộ tiến trình con).
+  - Tạo sẵn shortcut `GeminiBrigde` trên Desktop và Start Menu.
+  - Thêm bộ cài nhanh `Setup-GeminiBrigde.bat` cho máy Windows mới: tự kiểm tra/cài Node.js 20+ và `cloudflared`, chạy `npm install`, hướng dẫn tạo `.env` (Cloudflare Named Tunnel hoặc Quick Tunnel), build `GeminiBrigde.exe`, tạo shortcut Desktop/Start Menu và khởi chạy luôn.
+- **Hỗ trợ Cloudflare Named Tunnel với tên miền riêng (`launcher.mjs`, `env.example`):**
+  - Thêm hỗ trợ `CLOUDFLARE_DOMAIN` và `CLOUDFLARE_TUNNEL_TOKEN` (ẩn token trong log lỗi) để chạy link HTTPS cố định vĩnh viễn không đổi khi tắt/mở máy (ví dụ `https://mcp.anxin.online/mcp/<SECRET>`).
 - **Mount đầy đủ 4 ổ đĩa Windows vào Docker (`docker-compose.yml`):**
   - Bổ sung volume cho `C:/:/mnt/c`, `D:/:/mnt/d`, `E:/:/mnt/e`, `F:/:/mnt/f` bên cạnh `./workspace:/workspace` để chọn dự án trực tiếp trên toàn bộ các ổ đĩa của máy.
 - **API duyệt thư mục trực quan cho môi trường Docker (`gui-server.mjs`):**
@@ -13,6 +19,7 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
 - **Hộp thoại chọn thư mục trực quan trong Web Dashboard:**
   - Cho phép bấm chọn trực tiếp ổ đĩa `C/D/E/F`, duyệt thư mục con kèm breadcrumb, lọc nhanh tên thư mục và tự gợi ý tên dự án không dấu mà không cần gõ tay đường dẫn Linux.
 - **Thao tác nhanh trên Chrome Extension (`chrome-extension/`):**
+  - Thêm công tắc **Tự gắn `@Local MCP` mỗi lần hỏi** (`glbAutoTagEnabled` lưu qua `chrome.storage.local`) tự động chèn sẵn thẻ `@Local MCP` ở đầu ô chat cho mỗi cuộc trò chuyện/câu hỏi mới (và tôn trọng nếu người dùng tự xóa thẻ bằng Backspace trong câu đó).
   - Thêm nút **Chép link MCP**, **Thúc chạy tiếp** (`action: 'force_proceed'` trong `content.js`), **Bảng quản lý** (mở/focus `http://127.0.0.1:8788`), và mục thu gọn **"Tiện ích này giúp bạn làm gì?"**.
 
 ### Thay đổi & Tối ưu UI/UX (Changed)
@@ -30,6 +37,11 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
   - Làm mới nút nổi kéo thả trên `gemini.google.com`: thay ký hiệu `AP` / `▶ N1` bằng nhãn tiếng Việt rõ ràng (**`Tự động`** / **`Tạm dừng`** / **`Đang chạy`**, nút **`▶ Chạy tiếp`** / **`▶ Bật lại`**) và hộp thoại xác nhận tiếng Việt.
 
 ### Sửa lỗi (Fixed)
+- **Khắc phục triệt để lỗi không tự gắn thẻ `@Local MCP` trên Chrome Extension (`chrome-extension/content.js`, `chrome-extension/popup.html`, `chrome-extension/popup.js`, `chrome-extension/manifest.json` — v7.7.6):**
+  - Bỏ ràng buộc chỉ nhận `.ql-editor`, hỗ trợ mọi ô nhập `contenteditable` / `textarea` và Shadow DOM trên giao diện Gemini Web mới (`Chat | Task`).
+  - Khi bấm nút `+ Gắn thẻ @Local MCP vào ô chat` trong popup, popup tự đóng trước rồi trả tiêu điểm về tab Gemini rồi mới chèn `@` (tránh tình trạng popup giữ focus khiến menu `@` không mở), kèm thông báo toast ngắn ngay trên trang Gemini.
+  - Bổ sung cơ chế chặn lúc gửi tin nhắn (**nhấn Enter** hoặc **bấm nút Gửi / Send**): nếu công tắc tự gắn đang bật và ô chat chưa có thẻ `@Local MCP`, extension sẽ tự chèn thẻ `@Local MCP` vào ngay đầu câu hỏi rồi mới gửi đi.
+  - Tăng thời gian chờ menu `@` (1200ms), mở rộng tìm menu `@` trên cả Shadow DOM / `[role="listbox"]` / `[popover]`, và tự nâng cấp `content.js` lên `7.7.6` (`mcpAutoTagGuard: 3`).
 - **Đăng ký `git`, `npm`, `npx`, `rg`, `python3` vào `hostExecutables` (`src/bridge/bridge-schemas.mjs`):** Khắc phục lỗi `Absolute executable path required` và `Executable must be a registered hostExecutable or inside an active workspace` khi Gemini Web gọi trực tiếp các lệnh lập trình này trong Docker Host-Lite mode.
 - **Sửa lỗi HTTP 500 tại `GET /api/bookmarklet` (`gui-server.mjs`):** Trả về `200 { ok: false, bookmarklet: '', reason: 'unavailable' }` khi file bookmarklet không tồn tại trên ổ đĩa thay vì ném lỗi 500.
 - **Sửa lỗi nút chuyển chế độ thực thi (`public/index.html`, `public/hq-dashboard.js`):** Đồng bộ thuộc tính nút chọn chế độ (`task_mode` / `one_shot` / `interactive`) với API `POST /api/pdca`.
@@ -46,7 +58,14 @@ Ghi nhận các thay đổi đã thực hiện trên dự án **Gemini Local Bri
 
 ### Danh sách file thay đổi trong repo
 - `CHANGELOG.md` *(mới)*
+- `Setup-GeminiBrigde.bat` *(mới)*
+- `scripts/setup-new-pc.ps1` *(mới)*
+- `cmd/win-app/Program.cs` *(mới)*
+- `scripts/build-win-app.ps1` *(mới)*
+- `package.json`
 - `docker-compose.yml`
+- `env.example`
+- `launcher.mjs`
 - `gui-server.mjs`
 - `src/bridge/bridge-schemas.mjs`
 - `public/index.html`

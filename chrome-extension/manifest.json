@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gemini Local Bridge Auto-Pilot (GLB)",
-  "version": "7.7.4",
+  "version": "7.7.6",
   "description": "Trợ lý tự động cho Gemini Web + Cầu nối GLB: tự bấm cho phép, chạy tiếp tác vụ dài, gắn thẻ @Local MCP và xem ảnh/video/3D ngay trong chat.",
   "icons": {
     "16": "icons/icon16.png",
