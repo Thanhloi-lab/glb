@@ -16,6 +16,7 @@ import {
 } from '../bridge-schemas.mjs';
 import { executeWorkspaceBootstrap } from '../bridge-bootstrap.mjs';
 import { resolveSessionActorId } from '../../memory/shared-progress.mjs';
+import { querySessionHistory } from '../../memory/session-history-query.mjs';
 import { enforceWorkspaceJevGate, getTrustedVaultDir } from '../../../jev-gate.mjs';
 
 export async function handleMemoryTaskTools(name, args, ctx) {
@@ -45,11 +46,20 @@ export async function handleMemoryTaskTools(name, args, ctx) {
     if (args.pdca !== undefined) validateMemoryValue(args.pdca, memoryPdcaSchema);
     const mem = await getMemory(callRoot);
     const action = args.action ?? (args.pdca ? 'pdca' : 'decision');
-    const readOnlyMemActions = ['brief', 'search', 'timeline', 'get_observations', 'handbrake', 'dsh_sessions', 'cache_status'];
+    const readOnlyMemActions = ['brief', 'search', 'timeline', 'get_observations', 'history_query', 'handbrake', 'dsh_sessions', 'cache_status'];
     let result;
     if (action === 'brief') {
       sessionBootstrapped.add(`${path.resolve(callRoot)}::${resolveSessionActorId(args.agentId, sessionKey, 'cloud')}`);
       result = text(await mem.buildBrief({ workspace: entry.workspace, compact: Boolean(args.compact) }));
+    } else if (action === 'history_query') {
+      result = text(await querySessionHistory({
+        root: callRoot,
+        workspace: entry.workspace,
+        query: args.query,
+        onlyErrors: Boolean(args.onlyErrors),
+        tool: args.tool,
+        limit: args.limit
+      }));
     } else if (action === 'search') {
       result = text(await mem.searchMemory({ query: args.query, kind: args.kind, limit: args.limit, workspace: entry.workspace }));
     } else if (action === 'dsh_sessions') {

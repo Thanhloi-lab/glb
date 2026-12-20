@@ -2135,11 +2135,11 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
     tickIntervalMs:process.env.NODE_TEST_CONTEXT?250:2000
   });
   let _getPeerWorkspaceRoots=()=>({});
-  const {nudgeAutopilot,ackAutopilotNudge,getAutopilotNudge}=createBridgeAutopilotSubsystem({
+  const {nudgeAutopilot,ackAutopilotNudge,completeAutopilotNudge,getAutopilotQueueStatus,getAutopilotNudge}=createBridgeAutopilotSubsystem({
     now,getServerName:()=>serverName,publish,pruneAutopilotTabs,autopilotTabs,nativeJobs,
     liveNativeJobs,getFollowUps,nativeProcesses,tasks,getActiveWorkspace:()=>activeWorkspace,
     recentMedia,getPeerWorkspaceRoots:()=>_getPeerWorkspaceRoots(),getWorkspaces:()=>workspaces,
-    installation,scheduler,getBrowserCleanseState,streamId,
+    installation,scheduler,getBrowserCleanseState,streamId,registryRoot,
     getTelemetrySnap:()=>({inFlight:Math.max(0,inFlight-activeActivityStreams.size),lastToolAdmittedAt,lastToolCompletedAt,lastCompletedTool,lastToolWorkspace,lastToolConvId})
   });
   const {saveMediaAnnotation,syncPeerRecentMedia,getPeerWorkspaceRoots}=createBridgeAnnotationAndPeerSync({
@@ -2296,7 +2296,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
   }
   const bridge={
     call,getTools,setWorkspaces,getActivity,getFollowUps,dismissFollowUp,subscribeActivity,mediaSig,mediaUrl,studioViewSig,studioViewUrl,mobileGalleryUrl,workspaceStatus,
-    setFollowUpSettings,cancelNativeJob,killStalledWork,reloadRuntime,getRuntimeTelemetry,setFleetSlo(slo){if(slo&&typeof slo==='object')latestFleetSlo=slo;},nudgeAutopilot,ackAutopilotNudge,getAutopilotNudge,saveMediaAnnotation,
+    setFollowUpSettings,cancelNativeJob,killStalledWork,reloadRuntime,getRuntimeTelemetry,setFleetSlo(slo){if(slo&&typeof slo==='object')latestFleetSlo=slo;},nudgeAutopilot,ackAutopilotNudge,completeAutopilotNudge,getAutopilotQueueStatus,getAutopilotNudge,saveMediaAnnotation,
     getAutopilotTabs(){pruneAutopilotTabs();return [...autopilotTabs.values()];},
     markAutopilotTabPlacement(keyOrId,nextPlacement='main_screen'){for(const [k,v] of autopilotTabs.entries()){if(k===keyOrId||String(v.chromeTabId)===String(keyOrId)||v.convId===keyOrId){v.placement=nextPlacement;}}},
     getRecentMedia:()=>[...recentMedia],

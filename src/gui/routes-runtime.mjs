@@ -141,9 +141,30 @@ export async function handleRuntimeRoutes(ctx) {
           workspace:body.workspace||'',
           conversationId:body.conversationId||'',
           targetConnector:body.targetConnector||'',
+          deliveryId:body.deliveryId||'',
           jobReceipt:body.jobReceipt||null
         });
         return send(200,{ok:true,...nudge,nudge});
+      }
+      if(req.method==='POST'&&route==='/api/autopilot/complete'){
+        if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});
+        let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8192)throw Error('Request too large');}
+        const body=raw.trim()?JSON.parse(raw):{};
+        if(!bridge.completeAutopilotNudge)return send(503,{error:'Auto-pilot completion unavailable'});
+        return send(200,bridge.completeAutopilotNudge({
+          nudgeId:body.nudgeId,
+          deliveryId:body.deliveryId||'',
+          resultSummary:body.resultSummary||'',
+          ok:body.ok!==false
+        }));
+      }
+      if(req.method==='GET'&&route==='/api/autopilot/queue'){
+        if(!bridge.getAutopilotQueueStatus)return send(503,{error:'Auto-pilot queue unavailable'});
+        return send(200,bridge.getAutopilotQueueStatus({
+          workspace:url.searchParams.get('workspace')||'',
+          status:url.searchParams.get('status')||'',
+          limit:Number(url.searchParams.get('limit')||20)
+        }));
       }
       if(req.method==='POST'&&route==='/api/jobs/cancel'){
         if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});
