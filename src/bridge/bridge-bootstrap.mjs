@@ -9,6 +9,7 @@ import { getSwitchyardTierCatalog, getStageHold, loadRoutingStats, summarizeRout
 import { jailedPath } from './bridge-fs.mjs';
 import { text } from './bridge-schemas.mjs';
 import { readContinuationBrief } from '../mesh/long-task-continuity.mjs';
+import { readProjectHarnessProfile } from '../memory/harness-profile.mjs';
 
 export async function executeWorkspaceBootstrap({
   args,
@@ -61,10 +62,11 @@ export async function executeWorkspaceBootstrap({
         getPeerProgressDigest({ root: callRoot, viewerActor: bootActor }).catch(() => peerDigestInitial)
       ])
     : [cpInitial, peerDigestInitial];
-  const [brief, hb, continuationBrief] = await Promise.all([
+  const [brief, hb, continuationBrief, harnessProfile] = await Promise.all([
     mem.buildBrief(isCompactBoot ? { workspace: entry.workspace, compact: true } : undefined),
     mem.getHandbrake({ workspace: entry.workspace }),
-    readContinuationBrief(callRoot, jailedPath)
+    readContinuationBrief(callRoot, jailedPath),
+    readProjectHarnessProfile(callRoot, jailedPath)
   ]);
   const liveJobsForRoot = [...nativeJobs.values()]
     .filter((j) => j.root === callRoot && (j.status === 'running' || j.status === 'interrupted'))
@@ -129,6 +131,7 @@ export async function executeWorkspaceBootstrap({
           qualityGate: { score: bootstrapGate.score, grade: bootstrapGate.grade, passed: bootstrapGate.passed },
           checkpoint: cp,
           ...(continuationBrief ? { continuationBrief } : {}),
+          ...(harnessProfile ? { harnessProfile } : {}),
           ...(liveJobsForRoot.length ? { activeOrInterruptedJobs: liveJobsForRoot } : {}),
           sharedProgress,
           ambientWorkspace,
@@ -160,6 +163,7 @@ export async function executeWorkspaceBootstrap({
           qualityGate: bootstrapGate,
           checkpoint: cp,
           ...(continuationBrief ? { continuationBrief } : {}),
+          ...(harnessProfile ? { harnessProfile } : {}),
           recoverableOutcomes: {
             idempotency: idemJournal.recent ? idemJournal.recent(10) : [],
             recentJobs: [...nativeJobs.values()]
