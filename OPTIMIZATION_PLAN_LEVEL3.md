@@ -280,7 +280,7 @@ Mọi WP của `Helium xhigh` phải đảm bảo 5 nhóm cốt lõi sau **hoạ
 
 - [x] **Phase 0 (Gate G0):** Backup nhánh `backup/pre-level3-20261220`, tạo `refactor/level3-optimization`, chốt baseline metrics (`gate/phase-0`: 268 files, 9,35 MiB, 83.338 LOC, 49.566 B / ~12.392 tok schema, `smoke` PASS, `doctor` OK, `test` 60/2/10)
 - [x] **Phase 1 (Gate G1):** Khử trùng `three-studio.bundle.js`, dọn `assets/logo/`, chuẩn hóa tên `GeminiBridge` (`gate/phase-1`, -2,84 MB)
-- [ ] **Phase 2 (Gate G2):** Gỡ Audacity, Android/ADB, Personaloop, Multi-PC DiBridge/Mesh, SmartDocs/AutoSlide
+- [x] **Phase 2 (Gate G2):** Gỡ Audacity, Android/ADB, Personaloop, Multi-PC DiBridge/Mesh, SmartDocs/AutoSlide (`gate/phase-2`, 101 files syntax 0 lỗi, smoke PASS, 6/6 core test suites PASS)
 - [ ] **Phase 3 (Gate G3):** Tinh gọn `batch_action` & triển khai `BRIDGE_TOOL_PROFILE=core|full`
 - [ ] **Phase 4 (Gate G4):** Tách `bridge.mjs`, `chrome-extension/content.js`, `gui-server.mjs`, `public/hq-dashboard.js`
 - [ ] **Phase 5 (Gate G5):** Đồng bộ `ARCHITECTURE.md`/`README.md`, nghiệm thu 3 nhóm tính năng giữ lại, xuất báo cáo Before/After & merge

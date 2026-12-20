@@ -565,21 +565,8 @@ export async function dispatchSharedProgress({
     return { ok: true, action: 'handoff', handoff, learnedEntries, activeClaims: saved.activeClaims };
   }
 
-  if (action === 'merge_bundle') {
-    const { applyCoordinationBundle } = await import('../../dibridge.mjs');
-    const merged = await applyCoordinationBundle(root, payload.bundle || {}, payload.node || actor || 'peer');
-    return { ok: true, action: 'merge_bundle', ...merged };
-  }
-
-  if (action === 'sync_peer') {
-    const { syncCoordinationWithPeer } = await import('../../dibridge.mjs');
-    const synced = await syncCoordinationWithPeer({
-      root,
-      workspace: payload.workspace || 'mcp',
-      localNode: payload.node || null,
-      peerConfigPath: payload.peerConfigPath || null
-    });
-    return { ok: Boolean(synced?.ok), action: 'sync_peer', ...synced };
+  if (action === 'merge_bundle' || action === 'sync_peer') {
+    return { ok: false, action, disabled: true, reason: 'Multi-PC peer mesh disabled in single-PC mode' };
   }
 
   if (action === 'swarm_post' || action === 'swarm_board' || action === 'sdd_init' || action === 'sdd_brief' || action === 'sdd_review_package' || action === 'sdd_ruling' || action === 'step_record' || action === 'step_recap') {

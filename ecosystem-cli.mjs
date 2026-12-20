@@ -91,7 +91,6 @@ export function resolveEcosystemTools() {
 
 export function resolveBridgeAliasArgv(rawExec, executable, argv, cwd, bridgeDir) {
   const out = [...argv];
-  if (rawExec === 'audacity' || rawExec === 'audacity-cli') return [path.join(bridgeDir, 'audacity-cli.mjs'), ...out];
   if (rawExec === 'wincli') return [path.join(bridgeDir, 'wincli.mjs'), ...out];
   if (rawExec === 'swarm-sandbox') return [path.join(bridgeDir, 'cloud-swarm-sandbox.mjs'), ...out];
   if (rawExec === 'mcp-hq' || rawExec === 'hq-cli') return [path.join(bridgeDir, 'hq-cli.mjs'), ...out];
@@ -100,7 +99,7 @@ export function resolveBridgeAliasArgv(rawExec, executable, argv, cwd, bridgeDir
   const ecoMap = { 'agent-desktop': 'desktop', 'agent-browser': 'browser', 'chrome-devtools': 'devtools', 'chrome-devtools-mcp': 'devtools-mcp', 'context7-mcp': 'context7' };
   if (Object.hasOwn(ecoMap, rawExec)) return [path.join(bridgeDir, 'ecosystem-cli.mjs'), ecoMap[rawExec], ...out];
   if (/node(?:\.exe)?$/i.test(executable)) {
-    const cliIdx = out.findIndex((a) => /^(?:\.[\\/])?(?:wincli|androidcli|archify|dibridge|visual-eval|jev-gate|personaloop|audacity-cli|ecosystem-cli|egress-proxy|hq-cli)\.mjs$/i.test(a));
+    const cliIdx = out.findIndex((a) => /^(?:\.[\\/])?(?:wincli|archify|visual-eval|jev-gate|ecosystem-cli|egress-proxy|hq-cli)\.mjs$/i.test(a));
     if (cliIdx !== -1 && !fs.existsSync(path.join(cwd, out[cliIdx]))) {
       out[cliIdx] = path.join(bridgeDir, path.basename(out[cliIdx]));
     }

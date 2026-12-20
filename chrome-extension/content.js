@@ -4410,7 +4410,6 @@
   const vendorBundlePromises = new Map();
   function ensureVendorBundleLoaded(bundle) {
     if (bundle === 'three' && window.MCPThreeStudio?.mountThreeModelingStudio) return Promise.resolve(true);
-    if (bundle === 'audacity' && window.MCPAudacityEditWidget?.mountAudacityAudioWorkbench) return Promise.resolve(true);
     if (vendorBundlePromises.has(bundle)) return vendorBundlePromises.get(bundle);
     const p = new Promise((resolve) => {
       if (typeof chrome !== 'undefined' && chrome?.runtime?.sendMessage) {
@@ -4425,7 +4424,6 @@
       resolve(false);
     }).finally(() => {
       if (bundle === 'three' && !window.MCPThreeStudio?.mountThreeModelingStudio) vendorBundlePromises.delete(bundle);
-      if (bundle === 'audacity' && !window.MCPAudacityEditWidget?.mountAudacityAudioWorkbench) vendorBundlePromises.delete(bundle);
     });
     vendorBundlePromises.set(bundle, p);
     return p;
@@ -5649,92 +5647,6 @@
       card.appendChild(caption);
       const mediaIcon = isVideo ? '🎬' : (isAudio ? '🔊' : '🖼️');
       attachCollapsibleHeaderToCard(card, { prefKey: mKey, titleText: `${mediaIcon} ${fileName}` });
-      if (isAudio && visualStageHost) {
-        const itemWs = extractWsFromUrl(cleanUrl) || extractWsFromUrl(mKey) || '';
-        const relSource = stripKeyWs(mKey).replace(/^\/media\//, '') || fileName;
-        const studioHref = 'http://127.0.0.1:8788/audio-studio?ws=' + encodeURIComponent(itemWs || 'mcp') + '&path=' + encodeURIComponent(relSource);
-        const studioLink = document.createElement('a');
-        studioLink.href = studioHref;
-        studioLink.target = '_blank';
-        studioLink.rel = 'noopener noreferrer';
-        studioLink.textContent = '🎛️ Audio Studio ↗';
-        studioLink.style.cssText = 'font-weight:800;color:#ffffff !important;background:#000000 !important;border:1.5px solid #ffffff !important;text-decoration:none !important;margin-right:4px;';
-        actionsWrap.prepend(studioLink);
-
-        const audioNode = visualStageHost.querySelector('audio');
-        const hostControls = card._mcpHeaderControlsHost || card.querySelector('.mcp-studio-header-right');
-        const drawer = document.createElement('div');
-        drawer.className = 'mcp-annot-panel';
-        drawer.style.cssText = 'display:flex;flex-direction:column;gap:8px;padding:10px;background:#111b2e;border-top:1px solid rgba(148,163,184,0.28);color:#f8fafc;';
-        card.appendChild(drawer);
-        let drawerOpen = true;
-        if (hostControls) {
-          const hdrBtn = document.createElement('button');
-          hdrBtn.type = 'button';
-          hdrBtn.textContent = '✎ Review Audio (.md)';
-          hdrBtn.style.cssText = 'background:#000000 !important;color:#ffffff !important;border:1.5px solid #ffffff !important;border-radius:6px;padding:4px 8px;font-size:11.5px;font-weight:700;cursor:pointer;';
-          hdrBtn.addEventListener('click', (e) => { e.stopPropagation(); drawerOpen = !drawerOpen; drawer.style.display = drawerOpen ? 'flex' : 'none'; });
-          hostControls.prepend(hdrBtn);
-        }
-        const ensureAudacityModules = async () => {
-          if (window.MCPAudacityEditWidget?.mountAudacityAudioWorkbench) return window.MCPAudacityEditWidget;
-          await ensureVendorBundleLoaded('audacity');
-          if (window.MCPAudacityEditWidget?.mountAudacityAudioWorkbench) return window.MCPAudacityEditWidget;
-          let baseOrigin = 'http://127.0.0.1:8788';
-          try { if (cfg?.remoteNudgeUrl) baseOrigin = new URL(cfg.remoteNudgeUrl).origin; } catch {}
-          for (const vFile of ['audacity-waveform-math.js', 'audacity-canvas-painter.js', 'audacity-selector-bar.js', 'audacity-edit-widget.js']) {
-            await new Promise((resolve) => {
-              const sc = document.createElement('script');
-              sc.src = `${baseOrigin}/vendor/${vFile}`;
-              sc.onload = resolve;
-              sc.onerror = resolve;
-              (document.head || document.documentElement).appendChild(sc);
-            });
-          }
-          return window.MCPAudacityEditWidget;
-        };
-        void ensureAudacityModules().then((widget) => {
-          if (!widget?.mountAudacityAudioWorkbench) return;
-          widget.mountAudacityAudioWorkbench({
-            stageHost: visualStageHost,
-            drawerHost: drawer,
-            audioEl: audioNode,
-            fileName,
-            studioHref,
-            onSubmit: async (req) => {
-              const saved = await submitAnnotationPayload({
-                fileBaseName: fileName,
-                sourcePath: relSource,
-                mediaKind: 'audio',
-                workspace: itemWs || bridgeActiveWorkspace || 'mcp',
-                peerNode: Boolean(cleanUrl.includes('node=peer')),
-                durationSec: req.durationSec ? Number(Number(req.durationSec).toFixed(3)) : null,
-                saveMarkdown: true,
-                imageBase64: req.imageBase64,
-                overallComment: req.overallComment,
-                annotations: req.annotations,
-                nudgeCloud: false,
-                conversationId: currentConversationId || ''
-              });
-              req.setStatus('✓ Saved ' + (saved.markdownPath || '.md'));
-              if (req.sendToGemini) {
-                let editor = findPromptEditor();
-                if (editor) {
-                  const targetConns = cleanUrl.includes('node=peer') ? ['Local MCP 2'] : detectActiveConnectors();
-                  editor = await ensureMcpMentions(editor, targetConns) || editor;
-                  const existingTxt = editorText(editor);
-                  insertProceed(editor, existingTxt ? `${existingTxt}\n\n${saved.feedbackPrompt}` : saved.feedbackPrompt);
-                  if (!generating()) {
-                    await delay(250, true);
-                    const sendBtns = [...document.querySelectorAll('button[aria-label*="Send" i], button[aria-label*="Submit" i], button.send-button, [data-test-id="send-button"]')].filter(enabled);
-                    if (sendBtns.length) triggerClick(sendBtns[sendBtns.length - 1]);
-                  }
-                }
-              }
-            }
-          });
-        });
-      }
       if (visualStageHost && !isAudio) {
         const itemWs = extractWsFromUrl(cleanUrl) || extractWsFromUrl(mKey) || '';
         const relSource = stripKeyWs(mKey) || fileName;

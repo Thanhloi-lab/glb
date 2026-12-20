@@ -21,7 +21,7 @@ import { createXerjProvider } from '../ide/xerj-provider.mjs';
 import { findWorkspaceFiles } from '../ide/search-subprocess.mjs';
 import { redactor } from '../security/redact.mjs';
 import { validateContentSyntax, runGitOps } from '../ide/ide-tools.mjs';
-import { collectMeshTelemetry } from '../mesh/mesh-scheduler.mjs';
+import { collectLocalTelemetry } from './local-telemetry.mjs';
 import { isProtectedJevWriteTarget, assertNoJevTamperInExec } from '../../jev-gate.mjs';
 import { assertAllowedHostExecutable, resolveExecutable } from '../bridge/bridge-schemas.mjs';
 import { ALL_PTC_CAPABILITIES, PTC_SDK_DTS, renderToolsCatalogDts } from '../mesh/ptc-sdk-dts.mjs';
@@ -447,7 +447,7 @@ export async function executeDshPtc({
     'mesh.telemetry': async () => {
       chargeCall('mesh.telemetry');
       if (typeof hostRpc?.meshTelemetry === 'function') return await hostRpc.meshTelemetry();
-      return await collectMeshTelemetry({ includePeer: false, includePhones: false });
+      return await collectLocalTelemetry();
     },
     'mesh.peerRead': async (args) => {
       chargeCall('mesh.peerRead');
@@ -630,7 +630,7 @@ export async function runBridgeDshPtcCall({
       };
     },
     async meshTelemetry() {
-      return await collectMeshTelemetry({ includePeer: false, includePhones: false });
+      return await collectLocalTelemetry();
     },
     async peerRead(peerOpts = {}) {
       const rel = assertSafePtcRelPath(peerOpts?.path ?? '', false);
@@ -643,20 +643,7 @@ export async function runBridgeDshPtcCall({
       if (typeof peerCallOverride === 'function') {
         return String(await peerCallOverride('read_file', reqArgs));
       }
-      const peerCfgCandidate = peerConfigPath || (installation ? path.join(installation, '.agents', 'dibridge.json') : '');
-      if (!peerCfgCandidate || !fsSync.existsSync(peerCfgCandidate)) {
-        throw new Error('diBridge peer config (.agents/dibridge.json) is not configured');
-      }
-      const { callPeerMcp } = await import('../../dibridge.mjs');
-      const peerRes = await callPeerMcp('read_file', reqArgs, 15000, {
-        extraHeaders: { 'X-Bridge-Peer-Forward': '1' },
-        peerConfigPath: peerCfgCandidate
-      });
-      if (!peerRes?.ok || peerRes?.raw?.result?.isError) {
-        throw new Error(peerRes?.error || 'Peer read_file failed');
-      }
-      const txt = peerRes?.raw?.result?.content?.find((c) => c?.type === 'text')?.text ?? '';
-      return String(txt).slice(0, 131072);
+      throw new Error('Multi-PC diBridge peer mesh is disabled in single-PC mode');
     },
     async scheduleList() {
       if (!scheduler?.list) return { tasks: [] };

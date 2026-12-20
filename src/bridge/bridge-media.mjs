@@ -1009,7 +1009,7 @@ const itemAnnotations={};
 const collapsedCards={};
 const isMobileViewport=typeof window!=='undefined'&&window.innerWidth>0&&window.innerWidth<=820;
 const isRemoteTunnelHost=typeof location!=='undefined'&&!/^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/i.test(location.hostname||'')&&location.hostname!=='gemini.google.com';
-let threeBundlePromise=null,audacityBundlePromise=null;
+let threeBundlePromise=null;
 function loadStudioVendorScript(src){
   return new Promise((resolve,reject)=>{
     const el=document.createElement('script');
@@ -1023,15 +1023,6 @@ function ensureThreeStudioLoaded(){
   if(window.MCPThreeStudio&&typeof window.MCPThreeStudio.mountThreeModelingStudio==='function')return Promise.resolve(true);
   if(!threeBundlePromise)threeBundlePromise=loadStudioVendorScript('/vendor/three-studio.bundle.js').catch(e=>{threeBundlePromise=null;throw e;});
   return threeBundlePromise;
-}
-function ensureAudacityStudioLoaded(){
-  if(window.MCPAudacityEditWidget&&typeof window.MCPAudacityEditWidget.mountAudacityAudioWorkbench==='function')return Promise.resolve(true);
-  if(!audacityBundlePromise){
-    audacityBundlePromise=['/vendor/audacity-waveform-math.js','/vendor/audacity-canvas-painter.js','/vendor/audacity-selector-bar.js','/vendor/audacity-edit-widget.js']
-      .reduce((p,u)=>p.then(()=>loadStudioVendorScript(u)),Promise.resolve())
-      .catch(e=>{audacityBundlePromise=null;throw e;});
-  }
-  return audacityBundlePromise;
 }
 function filterCardsByKind(kind){
   activeCardKindFilter=kind||'all';
@@ -1391,7 +1382,7 @@ function renderActive(){
   zoom=1;panX=0;panY=0;
   vp.classList.remove('is-zoomed','is-dragging');
   document.getElementById('item-title').textContent=it.label;
-  document.getElementById('item-meta').textContent=(idx+1)+' / '+ITEMS.length+' • '+(it.kind==='compare'?'Drag slider to compare Before vs After':(it.kind==='model'?'Three.js Modeling Studio • Orbit / Two-Finger Pan / Tap-to-Pin':(it.kind==='video'?'Streaming Range Video':(it.kind==='document'?'Text & Document Reviewer • Tap any line to annotate & send to Gemini':(it.kind==='pdf'?'PDF Document Reviewer • Read inline & add page/section notes':(it.kind==='audio'?'Audacity Top Selector Bar • Enlarge Area & Queue Edit Request':'Tap 1x / 2x / 4x to inspect details'))))));
+  document.getElementById('item-meta').textContent=(idx+1)+' / '+ITEMS.length+' • '+(it.kind==='compare'?'Drag slider to compare Before vs After':(it.kind==='model'?'Three.js Modeling Studio • Orbit / Two-Finger Pan / Tap-to-Pin':(it.kind==='video'?'Streaming Range Video':(it.kind==='document'?'Text & Document Reviewer • Tap any line to annotate & send to Gemini':(it.kind==='pdf'?'PDF Document Reviewer • Read inline & add page/section notes':(it.kind==='audio'?'Audio Player':'Tap 1x / 2x / 4x to inspect details'))))));
   const dl=document.getElementById('dl-btn');
   dl.href=it.downloadUrl||it.url||'#';
   vp.replaceChildren();tb.replaceChildren();if(subTb)subTb.replaceChildren();if(pinBanner){pinBanner.replaceChildren();pinBanner.style.display='none';}
@@ -1626,22 +1617,7 @@ function renderActive(){
   }else if(it.kind==='audio'){
     const audStage=document.createElement('div');audStage.style.cssText='width:min(960px,96%);padding:12px;display:flex;flex-direction:column;gap:8px;background:#0b1324;border:1px solid #334155;border-radius:10px;margin:auto;';
     const audEl=document.createElement('audio');audEl.crossOrigin='anonymous';audEl.controls=true;audEl.preload='auto';audEl.src=it.url;audEl.style.cssText='width:100%;height:38px;';
-    const waveHost=document.createElement('div');waveHost.style.cssText='display:flex;flex-direction:column;gap:4px;';
-    const drwHost=document.createElement('div');drwHost.style.cssText='display:flex;flex-direction:column;gap:8px;padding-top:6px;border-top:1px solid #334155;';
-    audStage.append(audEl,waveHost,drwHost);vp.appendChild(audStage);
-    ensureAudacityStudioLoaded().then(()=>{
-      if(ITEMS[idx]!==it||!vp.contains(audStage))return;
-      if(window.MCPAudacityEditWidget&&typeof window.MCPAudacityEditWidget.mountAudacityAudioWorkbench==='function'){
-        window.MCPAudacityEditWidget.mountAudacityAudioWorkbench({
-          stageHost:waveHost,drawerHost:drwHost,audioEl:audEl,fileName:it.label||'audio.wav',
-          onSubmit:async(req)=>{
-            const r=await fetch('/autopilot/annotate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileBaseName:it.label||'audio',sourcePath:it.path||it.label||'',mediaKind:'audio',workspace:WS_NAME,studioSig:STUDIO_SIG,durationSec:req.durationSec,saveMarkdown:true,imageBase64:req.imageBase64,overallComment:req.overallComment,annotations:req.annotations,nudgeCloud:Boolean(req.sendToGemini)})});
-            const d=await r.json();if(!r.ok||!d.ok)throw new Error((d&&d.error)||('HTTP '+r.status));
-            req.setStatus(req.sendToGemini?('✓ Saved '+d.markdownPath+' & queued to Gemini Cloud Agent'):('✓ Saved '+d.markdownPath));
-          }
-        });
-      }
-    }).catch(()=>{});
+    audStage.append(audEl);vp.appendChild(audStage);
   }else if(it.kind==='video'){
     const v=document.createElement('video');const vSrc=it.url||'';v.crossOrigin='anonymous';v.src=vSrc&&!vSrc.includes('#')?(vSrc+'#t=0.001'):vSrc;v.controls=true;v.playsInline=true;v.preload='metadata';
     v.onerror=()=>{if(v.crossOrigin){v.removeAttribute('crossorigin');v.src=vSrc;v.load();}};

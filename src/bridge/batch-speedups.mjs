@@ -5,7 +5,7 @@ export function canParallelizeBatchSearches(searches) {
   return (
     Array.isArray(searches) &&
     searches.length > 1 &&
-    !searches.some((s) => s?.skill || s?.browser || s?.personaloop || s?.visual_eval || s?.code_audit === 'jev')
+    !searches.some((s) => s?.skill || s?.browser || s?.visual_eval || s?.code_audit === 'jev')
   );
 }
 

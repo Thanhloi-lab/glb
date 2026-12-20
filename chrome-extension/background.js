@@ -652,14 +652,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     const files = message.bundle === 'three'
       ? ['vendor/three-studio.bundle.js']
-      : (message.bundle === 'audacity'
-        ? [
-            'vendor/audacity-waveform-math.js',
-            'vendor/audacity-canvas-painter.js',
-            'vendor/audacity-selector-bar.js',
-            'vendor/audacity-edit-widget.js'
-          ]
-        : []);
+      : [];
     if (!files.length) {
       sendResponse({ ok: false, error: 'unknown_bundle' });
       return false;

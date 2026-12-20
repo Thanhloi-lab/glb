@@ -807,23 +807,18 @@ export async function evaluateVisualOutput({
 
     let telemetry = await callLocalPhoneExec({ cmd: 'ui-telemetry', args: { out: shotAbs }, syncWaitMs: 22000 });
     if (!telemetry?.ok) {
-      try {
-        const { executeCommand } = await import('../../androidcli.mjs');
-        telemetry = await executeCommand('ui-telemetry', { _: [], out: shotAbs, serial: devKey === 'note' ? 'RF8N10S2R5L' : '192.168.1.7:5555' });
-      } catch (err) {
-        return {
-          ok: false,
-          category: 'android',
-          target,
-          score: 0,
-          minScore,
-          grade: 'F',
-          commercialReady: false,
-          defects: [`Android ${devKey.toUpperCase()} telemetry unreachable: ${err.message}`],
-          criticalDefects: ['Android device offline or unreachable'],
-          fixes: ['Verify USB/Wi-Fi ADB connection and unlock the phone screen.']
-        };
-      }
+      return {
+        ok: false,
+        category: 'android',
+        target,
+        score: 0,
+        minScore,
+        grade: 'F',
+        commercialReady: false,
+        defects: [`Android ${devKey.toUpperCase()} telemetry unreachable (ADB CLI pruned in single-PC mode)`],
+        criticalDefects: ['Android device offline or unreachable'],
+        fixes: ['Android ADB automation has been disabled in this single-PC bridge build.']
+      };
     }
 
     if (!telemetry?.ok || !fsSync.existsSync(shotAbs)) {

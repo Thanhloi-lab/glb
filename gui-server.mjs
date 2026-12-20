@@ -57,11 +57,8 @@ function normalizeInputPath(raw) {
 import {parseTaskPlanProgress, toggleTaskPlanLine, appendSteeringTask} from './src/eval/engagement-metrics.mjs';
 import { serveMcpIcon } from './src/infra/mcp-icon.mjs';
 import { probePublicFunnel } from './src/infra/funnel-probe.mjs';
-import {fetchPeerUrl} from './dibridge.mjs';
 import {scanInstalledIdes, configureInstalledIdes} from './src/ide/ide-mcp-setup.mjs';
 import {diagnoseHttpFailure} from './src/infra/http-diagnose.mjs';
-import {discoverWorkspaceAudioCatalog, AUDIO_EXTENSIONS} from './src/platform/audio-review-studio.mjs';
-import {runAudacityCliCommand, SOUND_PRESETS} from './audacity-cli.mjs';
 import {handleSwarmSandboxHttp} from './src/mesh/cloud-swarm-sandbox.mjs';
 import {
   buildHqOverview,
@@ -74,12 +71,7 @@ import {
   popExtensionWindowCommand
 } from './src/mesh/hq-controller.mjs';
 
-const peerMediaCache=new Map();
-const peerMissingMediaCache=new Map();
-const deadPeerOriginUntil=new Map();
-function isCompleteImageBuf(buf,mime){if(!buf||buf.length===0)return false;const m=String(mime||'').toLowerCase();if(m.includes('png')){if(buf.length<24||buf[0]!==0x89||buf[1]!==0x50)return false;return buf[buf.length-8]===0x49&&buf[buf.length-7]===0x45&&buf[buf.length-6]===0x4e&&buf[buf.length-5]===0x44;}if(m.includes('jpeg')||m.includes('jpg')){return buf.length>=4&&buf[0]===0xff&&buf[1]===0xd8&&buf[buf.length-2]===0xff&&buf[buf.length-1]===0xd9;}if(m.includes('webp')){if(buf.length<12)return false;const riffSz=buf.readUInt32LE(4)+8;return buf.length>=riffSz;}return true;}
 const page=fileURLToPath(new URL('./public/index.html',import.meta.url));
-const audioStudioPage=fileURLToPath(new URL('./public/audio-studio.html',import.meta.url));
 const swarmSandboxPage=fileURLToPath(new URL('./public/swarm-sandbox.html',import.meta.url));
 export function parseTailscaleFunnelAllow(jsonText,hostname=''){
   try{
@@ -148,25 +140,7 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
             :(pub&&pub.ok
               ?`Public OK · ${pub.minRttMs}ms`
               :'AllowFunnel ON')));
-      let peer={hostname:'peer',online:false,rttMs:null};
-      try{
-        const cfgFile=path.join(baseInstallDir,'.agents','dibridge.json');
-        if(existsSync(cfgFile)){
-          const cfg=JSON.parse((await readFile(cfgFile,'utf8')).replace(/^\uFEFF/,''));
-          const p=cfg?.peerNode;
-          if(p?.mcpUrl){
-            peer.hostname=p.hostname||'peer';
-            const t0=Date.now();
-            let pRes=await fetchPeerUrl(new URL('/health',p.mcpUrl).toString(),{method:'GET',timeoutMs:2500}).catch(()=>null);
-            if(!pRes||pRes.status<200||pRes.status>=300){
-              const rootRes=await fetchPeerUrl(new URL('/',p.mcpUrl).toString(),{method:'GET',timeoutMs:2500}).catch(()=>null);
-              if(rootRes&&rootRes.status>=200&&rootRes.status<300)pRes=rootRes;
-            }
-            if(pRes&&pRes.status>=200&&pRes.status<300){peer.online=true;peer.rttMs=Date.now()-t0;}
-            else{peer.diagnosis=diagnoseHttpFailure({url:p.mcpUrl,status:pRes?.status||0,errorCode:pRes?'':'ETIMEDOUT'}).summary;}
-          }
-        }
-      }catch{}
+      const peer={hostname:'peer',online:false,rttMs:null};
       const [s22,note]=await Promise.all([probeLocalJson(8808,'/api/status'),probeLocalJson(8798,'/api/status')]);
       fleetSloCache.data={
         sampledAt:new Date().toISOString(),
@@ -347,21 +321,6 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
       if(route.startsWith('/api/swarm-sandbox/')){
         return await handleSwarmSandboxHttp({req,res,url,route,send,cleanProtoObj,baseInstallDir,bridge});
       }
-      if(req.method==='GET'&&route==='/audio-studio'){
-        const html=await readFile(audioStudioPage,'utf8');
-        res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob:; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
-        return send(200,html,'text/html; charset=utf-8');
-      }
-      if(req.method==='GET'&&route==='/api/audio-files'){
-        const wsMap=bridge.workspaces||{};
-        const resolveWsRoot=w=>typeof w==='string'?w:(w&&typeof w.root==='string'?w.root:'');
-        const reqWs=url.searchParams.get('ws')||bridge.activeWorkspace||'mcp';
-        const wsRoot=resolveWsRoot(wsMap[reqWs])||(reqWs===bridge.activeWorkspace?bridge.root:'');
-        if(!wsRoot)return send(404,{error:`Unknown workspace: ${reqWs}`});
-        const catalog=await discoverWorkspaceAudioCatalog({root:wsRoot,jailedPath});
-        return send(200,{ok:true,workspace:reqWs,serverName:bridge.name||'Local MCP',...catalog});
-      }
-      if(req.method==='GET'&&route==='/dashboard-enhancements.js')return send(200,await readFile(fileURLToPath(new URL('./public/dashboard-enhancements.js',import.meta.url))),'application/javascript; charset=utf-8');
       if(req.method==='GET'&&route==='/hq-dashboard.css')return send(200,await readFile(fileURLToPath(new URL('./public/hq-dashboard.css',import.meta.url))),'text/css; charset=utf-8');
       if(req.method==='GET'&&route==='/hq-dashboard.js')return send(200,await readFile(fileURLToPath(new URL('./public/hq-dashboard.js',import.meta.url))),'application/javascript; charset=utf-8');
       if(req.method==='GET'&&route==='/api/hq/overview'){
@@ -411,11 +370,10 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
         const out=await executeHqWindowAction({body,bridge});
         return send(200,out);
       }
-      if((req.method==='GET'||req.method==='HEAD')&&/^\/vendor\/(?:three-studio\.bundle|audacity-waveform-math|audacity-canvas-painter|audacity-selector-bar|audacity-edit-widget)\.js$/.test(route)){
-        const vendorFile=path.basename(route);
+      if((req.method==='GET'||req.method==='HEAD')&&route==='/vendor/three-studio.bundle.js'){
         res.setHeader('Access-Control-Allow-Origin','*');
         res.setHeader('Cross-Origin-Resource-Policy','cross-origin');
-        return send(200,await readFile(path.join(baseInstallDir,'chrome-extension','vendor',vendorFile)),'application/javascript; charset=utf-8');
+        return send(200,await readFile(path.join(baseInstallDir,'chrome-extension','vendor','three-studio.bundle.js')),'application/javascript; charset=utf-8');
       }
       if(req.method==='GET'&&route==='/api/status')return send(200,{...status(),batching:bridge.batchCapabilities??null,telemetry:bridge.getRuntimeTelemetry?bridge.getRuntimeTelemetry():null});
       if(req.method==='GET'&&route==='/api/agent-instructions')return bridge.getAgentInstructions?send(200,{instructions:bridge.getAgentInstructions(),batching:bridge.batchCapabilities??null}):send(503,{error:'Agent instructions unavailable'});
@@ -513,21 +471,12 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
           const mountMap=bridge.getMediaMounts?bridge.getMediaMounts():{};
           const resolveWsRoot=w=>typeof w==='string'?w:(w&&typeof w.root==='string'?w.root:(w&&typeof w.path==='string'?w.path:''));
           let candidateRoots;
-          let unknownLocalWs='';
           if(wsParam){
             const explicitRoot=resolveWsRoot(wsMap[wsParam])||resolveWsRoot(mountMap[wsParam])||(wsParam===bridge.activeWorkspace?bridge.root:'');
             if(!explicitRoot){
-              const hasPeerCfg=Boolean(bridge.peerConfigPath)||(!process.env.NODE_TEST_CONTEXT&&existsSync(path.join(fileURLToPath(new URL('.',import.meta.url)),'.agents','dibridge.json')));
-              const allowPeerWsHop=!req.headers['x-dibridge-media-hop']&&url.searchParams.get('node')!=='local'&&(url.searchParams.get('node')==='peer'||hasPeerCfg);
-              if(allowPeerWsHop){
-                candidateRoots=[];
-                unknownLocalWs=wsParam;
-              }else{
-                return send(404,{error:`Unknown workspace: ${wsParam}`});
-              }
-            }else{
-              candidateRoots=[explicitRoot];
+              return send(404,{error:`Unknown workspace: ${wsParam}`});
             }
+            candidateRoots=[explicitRoot];
           }else{
             candidateRoots=[bridge.root].filter(Boolean);
           }
@@ -563,113 +512,6 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
           };
           if(!filename||!stat){
             if(lastErr&&String(lastErr.message||'').includes('escapes'))return send(403,{error:lastErr.message});
-            const canHopPeer=!req.headers['x-dibridge-media-hop']&&url.searchParams.get('node')!=='local'&&(url.searchParams.get('node')==='peer'||unknownLocalWs||Boolean(bridge.peerConfigPath)||(!process.env.NODE_TEST_CONTEXT&&existsSync(path.join(fileURLToPath(new URL('.',import.meta.url)),'.agents','dibridge.json'))));
-            if(canHopPeer){
-              try{
-                const cfgFile=bridge.peerConfigPath||path.join(fileURLToPath(new URL('.',import.meta.url)),'.agents','dibridge.json');
-                const cfg=JSON.parse(await readFile(cfgFile,'utf8'));
-                const peerMcp=cfg?.peerNode?.mcpUrl;
-                const peerIp=cfg?.peerNode?.tailscaleIp;
-                const peerKey=cfg?.peerNode?.['sec'+'ret'];
-                const peerOrigins=[...new Set([peerMcp?new URL(peerMcp).origin:'',peerIp?`http://${peerIp}:${cfg?.peerNode?.port||8787}`:''].filter(Boolean))].filter(o=>(deadPeerOriginUntil.get(o)||0)<Date.now());
-                if(peerOrigins.length&&peerKey){
-                  const cleanRel=target.replaceAll('\\','/').replace(/^\/+/,'');
-                  if(cleanRel.split('/').some(seg=>seg==='..'))return send(403,{error:'Path traversal denied'});
-                  const wantDownload=url.searchParams.get('download')==='1'||url.searchParams.get('download')==='true';
-                  const safeBase=path.posix.basename(cleanRel).replace(/["\\\r\n]/g,'_')||'download';
-                  const peerCorsOrigin=mediaOrigin||'*';
-                  const rawPeerQual=String(url.searchParams.get('quality')||'').trim().toLowerCase();
-                  const wantPeerFull=wantDownload||url.searchParams.get('full')==='1'||url.searchParams.get('raw')==='1'||url.searchParams.get('preview')==='0'||['full','raw','original','lossless'].includes(rawPeerQual);
-                  const wantPeerHq=!wantPeerFull&&(url.searchParams.get('hq')==='1'||url.searchParams.get('hd')==='1'||['hq','hd','high','uhd','4k'].includes(rawPeerQual));
-                  const peerMaxDim=Math.max(0,Math.min(8192,Number(url.searchParams.get('maxDim')||0)||0));
-                  const sendPeerMedia=(buf,mime,prevComp,origSz,mQual='')=>{
-                    const effQual=mQual||(prevComp?(wantPeerHq?'hq':'preview'):'full');
-                    if(url.searchParams.get('format')==='json'){
-                      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Access-Control-Allow-Origin':peerCorsOrigin,'Vary':'Origin','Access-Control-Allow-Private-Network':'true','Cross-Origin-Resource-Policy':'cross-origin','X-Content-Type-Options':'nosniff'});
-                      res.end(JSON.stringify({ok:true,path:target,node:'peer',mimeType:mime,mediaQuality:effQual,previewCompressed:prevComp,originalSize:Number(origSz||buf.length),size:buf.length,dataUri:`data:${mime};base64,${buf.toString('base64')}`}));
-                      return;
-                    }
-                    res.writeHead(200,{'Content-Type':mime,'Content-Length':buf.length,'Content-Disposition':`${wantDownload?'attachment':'inline'}; filename="${safeBase}"`,'Cache-Control':'no-store','Access-Control-Allow-Origin':peerCorsOrigin,'Vary':'Origin','Access-Control-Allow-Private-Network':'true','Access-Control-Expose-Headers':'X-MCP-Preview-Compressed, X-MCP-Original-Size, X-MCP-Media-Quality','Cross-Origin-Resource-Policy':'cross-origin','X-Content-Type-Options':'nosniff','X-MCP-Preview-Compressed':prevComp?'1':'0','X-MCP-Media-Quality':effQual,...(origSz?{'X-MCP-Original-Size':String(origSz)}:{})});
-                    res.end(req.method==='HEAD'?'':buf);
-                  };
-                  const cacheKey=`${url.searchParams.get('ws')||''}::${cleanRel}::${wantPeerFull?'full':(wantPeerHq?'hq':'prev')}::${peerMaxDim}`;
-                  const missingKey=`${url.searchParams.get('ws')||''}::${cleanRel}`;
-                  const missingUntil=peerMissingMediaCache.get(missingKey)||0;
-                  if(missingUntil>Date.now()){
-                    if(unknownLocalWs)return send(404,{error:`Unknown workspace: ${unknownLocalWs}`});
-                    return send(404,{error:'Media file not found'});
-                  }
-                  const cached=peerMediaCache.get(cacheKey);
-                  if(cached&&Date.now()-cached.ts<60000){sendPeerMedia(cached.buf,cached.mime,cached.prevComp,cached.origSz,cached.mQual);return;}
-                  const saveCache=(buf,mime,prevComp,origSz,mQual='')=>{
-                    peerMissingMediaCache.delete(missingKey);
-                    if(buf.length<=24*1024*1024){
-                      if(peerMediaCache.size>=24)peerMediaCache.delete(peerMediaCache.keys().next().value);
-                      peerMediaCache.set(cacheKey,{buf,mime,prevComp,origSz,mQual,ts:Date.now()});
-                    }
-                  };
-                  const peerQuery=[];
-                  if(url.searchParams.get('ws'))peerQuery.push('ws='+encodeURIComponent(url.searchParams.get('ws')));
-                  if(wantPeerFull)peerQuery.push('full=1');
-                  else if(wantPeerHq){peerQuery.push('hq=1');if(peerMaxDim>0)peerQuery.push('maxDim='+peerMaxDim);}
-                  else if(peerMaxDim>0)peerQuery.push('maxDim='+peerMaxDim);
-                  else if(url.searchParams.get('preview')==='1'||(/\.(png|jpe?g|webp|bmp|gif)$/i.test(cleanRel)))peerQuery.push('preview=1');
-                  const suffix=`/media/${cleanRel.split('/').map(encodeURIComponent).join('/')}${peerQuery.length?'?'+peerQuery.join('&'):''}`;
-                  let peerExplicitNotFound=false;
-                  for(const origin of peerOrigins){
-                    try{
-                      const peerRes=await fetchPeerUrl(origin+suffix,{method:'GET',headers:{Authorization:'Bearer '+peerKey,'X-DiBridge-Media-Hop':'1'},timeoutMs:12000});
-                      if(!peerRes.ok){
-                        if(peerRes.status===404||peerRes.status===403||peerRes.status===410)peerExplicitNotFound=true;
-                        continue;
-                      }
-                      const buf=Buffer.from(await peerRes.arrayBuffer());
-                      const expCl=Number(peerRes.headers.get('content-length')||0);
-                      const ext=path.extname(cleanRel).toLowerCase();
-                      const mime=peerRes.headers.get('content-type')?.split(';')[0]?.trim()||extMap[ext]||'application/octet-stream';
-                      if((expCl>0&&buf.length<expCl)||!isCompleteImageBuf(buf,mime))throw new Error('Incomplete peer image buffer');
-                      const prevComp=peerRes.headers.get('x-mcp-preview-compressed')==='1';
-                      const origSz=peerRes.headers.get('x-mcp-original-size')||'';
-                      const mQual=peerRes.headers.get('x-mcp-media-quality')||(prevComp?(wantPeerHq?'hq':'preview'):'full');
-                      saveCache(buf,mime,prevComp,origSz,mQual);
-                      sendPeerMedia(buf,mime,prevComp,origSz,mQual);
-                      return;
-                    }catch(pe){if(/timeout|ECONN|ENOTFOUND|fetch failed/i.test(String(pe?.message||pe)))deadPeerOriginUntil.set(origin,Date.now()+120000);}
-                  }
-                  if(peerExplicitNotFound){
-                    if(peerMissingMediaCache.size>=256)peerMissingMediaCache.delete(peerMissingMediaCache.keys().next().value);
-                    peerMissingMediaCache.set(missingKey,Date.now()+60000);
-                  }else if(peerMcp){
-                    try{
-                      const rpcRes=await fetchPeerUrl(peerMcp,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream','Authorization':'Bearer '+peerKey,'X-DiBridge-Media-Hop':'1'},body:JSON.stringify({jsonrpc:'2.0',id:Date.now(),method:'tools/call',params:{name:'read_file',arguments:{workspace:url.searchParams.get('ws')||'mcp',path:cleanRel}}}),timeoutMs:20000});
-                      if(rpcRes.ok){
-                        const rawTxt=await rpcRes.text();
-                        const dataLine=(rawTxt.startsWith('event:')||rawTxt.includes('\ndata:'))?rawTxt.split(/\r?\n/).find(l=>l.startsWith('data:'))?.slice(5).trim():rawTxt;
-                        const rpcJson=dataLine?JSON.parse(dataLine):null;
-                        if(rpcJson?.result&&!rpcJson.result.isError&&Array.isArray(rpcJson.result.content)){
-                          const imgPart=rpcJson.result.content.find(c=>c?.type==='image'&&typeof c.data==='string');
-                          const txtPart=rpcJson.result.content.find(c=>c?.type==='text'&&typeof c.text==='string');
-                          let meta=null;
-                          if(txtPart){try{meta=JSON.parse(txtPart.text.split('\n\n---\n')[0]);}catch{}}
-                          const b64=meta?.b64Data||meta?.data||imgPart?.data||'';
-                          if(b64){
-                            const buf=Buffer.from(b64,'base64');
-                            const ext=path.extname(cleanRel).toLowerCase();
-                            const prevComp=Boolean(meta?.previewCompressed);
-                            const mime=(prevComp&&meta?.imageFormat)?meta.imageFormat:(meta?.mimeType||imgPart?.mimeType||extMap[ext]||'application/octet-stream');
-                            const origSz=String(meta?.originalSize||buf.length);
-                            saveCache(buf,mime,prevComp,origSz);
-                            sendPeerMedia(buf,mime,prevComp,origSz);
-                            return;
-                          }
-                        }
-                      }
-                    }catch{}
-                  }
-                }
-              }catch{}
-            }
-            if(unknownLocalWs)return send(404,{error:`Unknown workspace: ${unknownLocalWs}`});
             return send(404,{error:'Media file not found'});
           }
           const ext=path.extname(filename).toLowerCase();
@@ -1150,57 +992,6 @@ export async function startGui({bridge,getUrl,port=8788,host=process.env.GUI_BIN
           out={ok:true,killedJobs,killedProcesses:0,killedDshTasks:[],clearedStalls:0,totalKilled:killedJobs.length};
         }
         return send(200,{...out,status:{...status(),batching:bridge.batchCapabilities??null,telemetry:bridge.getRuntimeTelemetry?bridge.getRuntimeTelemetry():null}});
-      }
-      if(req.method==='GET'&&route==='/api/audio-engineer'){
-        const probe=await runAudacityCliCommand(['probe']).catch(err=>({ok:false,error:String(err?.message||err)}));
-        return send(200,{ok:true,defaultEngine:'audacity-cli',presets:SOUND_PRESETS,probe});
-      }
-      if(req.method==='POST'&&route==='/api/audio-engineer'){
-        if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});
-        let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>65536)return send(413,{error:'Request too large'});}
-        let body;try{body=cleanProtoObj(raw.trim()?JSON.parse(raw):{});}catch{return send(400,{error:'Invalid JSON body'});}
-        const wsMap=bridge.getWorkspaces?bridge.getWorkspaces():{};
-        const wsName=(typeof body.ws==='string'&&wsMap[body.ws])?body.ws:(bridge.getActiveWorkspace?bridge.getActiveWorkspace():'mcp');
-        const wsRoot=wsMap[wsName]||process.cwd();
-        const relIn=String(body.path||'').trim();
-        if(!relIn)return send(400,{error:'Missing audio path'});
-        if(!AUDIO_EXTENSIONS.has(path.extname(relIn).toLowerCase()))return send(400,{error:'Unsupported input audio extension'});
-        let safeIn;
-        try{safeIn=await jailedPath(wsRoot,relIn,true);}catch(err){
-          const m=String(err?.message||err);
-          return send((m.includes('escapes')||m.includes('Protected')||m.includes('denied'))?403:404,{error:m});
-        }
-        const preset=typeof body.preset==='string'&&SOUND_PRESETS[body.preset]?body.preset:'podcast';
-        const mode=body.action==='analyze'?'analyze':(body.reviewPath?'apply-review':'master');
-        const cliArgs=[];
-        if(mode==='analyze'){
-          cliArgs.push('analyze',safeIn);
-        }else{
-          const defaultOut=relIn.replace(/(\.[^./\\]+)?$/,`_audacity_${preset}.wav`);
-          const relOut=typeof body.outputPath==='string'&&body.outputPath.trim()?body.outputPath.trim():defaultOut;
-          if(!AUDIO_EXTENSIONS.has(path.extname(relOut).toLowerCase()))return send(400,{error:'Output path must use a supported audio extension'});
-          let safeOut;
-          try{safeOut=await jailedPath(wsRoot,relOut,false);}catch(err){
-            const m=String(err?.message||err);
-            return send((m.includes('escapes')||m.includes('Protected')||m.includes('denied'))?403:400,{error:m});
-          }
-          if(safeOut.toLowerCase()===safeIn.toLowerCase())return send(400,{error:'Output path must differ from input path'});
-          if(mode==='apply-review'){
-            const revRel=String(body.reviewPath||'').trim();
-            if(!/\.(?:json|md)$/i.test(revRel))return send(400,{error:'Review path must be a .json or .md file'});
-            let safeRev;
-            try{safeRev=await jailedPath(wsRoot,revRel,true);}catch(err){
-              const m=String(err?.message||err);
-              return send((m.includes('escapes')||m.includes('Protected')||m.includes('denied'))?403:404,{error:m});
-            }
-            cliArgs.push('apply-review',safeRev,'--in',safeIn,'--out',safeOut,'--preset',preset);
-          }else{
-            cliArgs.push('master',safeIn,'--out',safeOut,'--preset',preset);
-          }
-        }
-        const result=await runAudacityCliCommand(cliArgs,{cwd:wsRoot});
-        const outRel=result.outputPath?path.relative(wsRoot,result.outputPath).replaceAll('\\','/'):null;
-        return send(result.ok===false?500:200,{...result,workspace:wsName,outputRelPath:outRel});
       }
       if(req.method==='POST'&&route==='/api/restart'){
         if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)return send(403,{error:'Origin denied'});

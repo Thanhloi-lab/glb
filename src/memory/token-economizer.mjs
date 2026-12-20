@@ -43,7 +43,6 @@ export const PROTECTED_CORE_TOOLS = new Set([
   'list_workspaces',
   'harness_skills',
   'subagent_exec',
-  'smartdocs_manuscript',
   'verify_artifact',
   'media_vision',
   'native_job_status',
@@ -1436,41 +1435,18 @@ export function createTokenEconomizer({
 
   const syncEnvFactsWithPeer = async () => {
     reloadDiskEnvFacts();
-    const { callPeerMcp } = await import('../../dibridge.mjs');
-    const peerInboxParsed = await readPeerJsonPaginated(callPeerMcp, '.agents/peer-envfacts-sync.json');
-    const peerParsed = await readPeerJsonPaginated(callPeerMcp, '.agents/token-economizer.json');
-
-    const beforeCount = Object.keys(state.envFacts || {}).length;
-    const peerEnvFacts = mergeEnvFactsMaps(
-      peerParsed?.envFacts && typeof peerParsed.envFacts === 'object' ? peerParsed.envFacts : {},
-      peerInboxParsed?.envFacts && typeof peerInboxParsed.envFacts === 'object' ? peerInboxParsed.envFacts : {},
-      cfg
-    );
-    const mergedFacts = mergeEnvFactsMaps(state.envFacts, peerEnvFacts, cfg);
-    scrubSpuriousEnvFacts(mergedFacts);
-    state.envFacts = mergedFacts;
-    const syncEnvelope = JSON.stringify({ updatedAt: Date.now(), envFacts: mergedFacts }, null, 2) + '\n';
-    await fs.mkdir(path.dirname(peerInboxPath), { recursive: true });
-    await fs.writeFile(peerInboxPath, syncEnvelope, 'utf8');
-    await schedulePersist({ immediate: true });
-
-    const pushRes = await callPeerMcp('batch_action', {
-      workspace: 'mcp',
-      files: [{ path: '.agents/peer-envfacts-sync.json', content: syncEnvelope, encoding: 'utf8' }],
-      syncToPeers: false
-    }, 15000).catch((e) => ({ ok: false, error: e.message }));
-    const pushedToPeer = Boolean(pushRes.ok);
-
-    const allVals = Object.values(mergedFacts);
+    const allVals = Object.values(state.envFacts || {});
     return {
-      ok: (Boolean(peerParsed) || Boolean(peerInboxParsed)) && pushedToPeer,
-      beforeCount,
-      peerCount: Object.keys(peerEnvFacts).length,
+      ok: false,
+      disabled: true,
+      reason: 'Multi-PC peer mesh disabled in single-PC mode',
+      beforeCount: allVals.length,
+      peerCount: 0,
       mergedTotal: allVals.length,
       activeCount: allVals.filter((f) => f.status === 'active').length,
       candidateCount: allVals.filter((f) => f.status === 'candidate').length,
       droppedCount: allVals.filter((f) => f.status === 'dropped').length,
-      pushedToPeer
+      pushedToPeer: false
     };
   };
 

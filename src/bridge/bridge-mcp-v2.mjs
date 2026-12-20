@@ -268,13 +268,6 @@ export function buildMcpAppsResources({ baseUrl = 'http://127.0.0.1:8788', works
   const ws = encodeURIComponent(String(workspace || 'mcp'));
   return [
     {
-      uri: `ui://computer-mcp/audio-studio?ws=${ws}`,
-      name: 'Computer MCP Audio Review Studio',
-      description: 'Interactive waveform annotator, loudness meter, and Audacity CLI review studio.',
-      mimeType: MCP_APPS_MIME,
-      _meta: { ui: { specVersion: MCP_APPS_SPEC_VERSION, iframeSrc: `${origin}/audio-studio?ws=${ws}`, prefersBorder: true } }
-    },
-    {
       uri: `ui://computer-mcp/studio-view?ws=${ws}`,
       name: 'Computer MCP Studio Media & 3D Gallery',
       description: 'Interactive image/video compare slider and Three.js GLB turntable viewer.',
@@ -463,7 +456,7 @@ export function handleMcpDiscoverRpc(body, { serverName = 'Computer MCP', toolsL
     if (/^(read|write|edit|glob|grep|code_|file_outline|check_syntax|git_|snapshot)/.test(name)) return 'coding';
     if (/^(dsh_|run_command|batch_action|subagent|native_job|job_)/.test(name)) return 'execution';
     if (/^(memory_|task_|activity_|workspace_|list_workspaces|select_workspace|harness_skills)/.test(name)) return 'orchestration';
-    if (/^(verify_artifact|web_perf|autoslide|smartdocs)/.test(name)) return 'studios-qa';
+    if (/^(verify_artifact|web_perf)/.test(name)) return 'studios-qa';
     return 'general';
   };
 

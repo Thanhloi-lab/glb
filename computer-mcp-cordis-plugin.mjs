@@ -5,7 +5,7 @@ import { jailedPath } from './bridge.mjs';
 import { createXerjProvider } from './src/ide/xerj-provider.mjs';
 import { inspectArtifact } from './src/eval/perf.mjs';
 import { evaluateVisualOutput } from './src/eval/visual-eval.mjs';
-import { sampleLocalPcTelemetry, selectBestNode } from './src/mesh/mesh-scheduler.mjs';
+import { sampleLocalPcTelemetry } from './src/infra/local-telemetry.mjs';
 
 const { defineTool } = await import(
   resolveDshModuleUrl('@deepseek-ai/dsh-tools', 'packages/core/tools/src/index.ts')
@@ -113,7 +113,7 @@ export function apply(ctx) {
       if (args.action === 'route') {
         return {
           selfNode,
-          decision: selectBestNode(args, { selfNode, peerNode: { online: false } })
+          decision: { target: 'self', reason: 'single_pc_local' }
         };
       }
       return { selfNode };

@@ -15,11 +15,10 @@ import { applySurgicalEdit, readSymbol, checkPolyglotSyntax, validateContentSynt
 import { parseTaskPlanProgress, toggleTaskPlanLine, appendSteeringTask, computeSessionHealth, evaluateQualityGate } from './src/eval/engagement-metrics.mjs';
 import { MCP_PC_ICON_SVG, MCP_PC_ICON_DATA_URI, MCP_PC_ICON_PNG_DATA_URI, getMcpNodeIconSuite, serveMcpIcon } from './src/infra/mcp-icon.mjs';
 import { evaluateVisualOutput, isVisualDeliverablePath } from './src/eval/visual-eval.mjs';
-import { runPersonaLoop } from './src/eval/personaloop.mjs';
 import { recordFix, searchFixLedger, suggestFixesForFailure, getFixLedgerStats, dispatchFixLedgerAction } from './src/memory/fix-ledger.mjs';
 import { mineExternalHarnesses, createSecretEgressGuard } from './src/memory/memory-provenance.mjs';
 import { FREEHAND_PROFILE_TOOLS, applyFreehandResponseDiet, dispatchWorkingContextAction } from './src/mesh/freehand-mode.mjs';
-import { collectMeshTelemetry, selectBestNode, dispatchMeshTask, withGpuAdmissionQueue, runShardedTests, parseNodeTestSummary, parsePytestSummary, prewarmMeshPeer, parallelTestMatrix } from './src/mesh/mesh-scheduler.mjs';
+import { withGpuAdmissionQueue, collectLocalTelemetry } from './src/infra/local-telemetry.mjs';
 import { runInShadowWorktree, runCodingTask } from './src/ide/worktree-sandbox.mjs';
 import { createIdempotencyJournal, stableHash } from './src/memory/idempotency-journal.mjs';
 import { createEventLoopMonitor } from './src/infra/event-loop-monitor.mjs';
@@ -28,7 +27,7 @@ import { registerWatchdog, listWatchdogs, removeWatchdog, runWatchdogTick, pushP
 import { createLongTaskScheduler } from './src/mesh/long-task-scheduler.mjs';
 import { attachLiveJobTelemetry, recordLiveJobOutput, writeContinuationBrief } from './src/mesh/long-task-continuity.mjs';
 import { redactHttpUrlForLog, createAuthRateLimiter, verifyStudioAnnotateSig, isSameHostHttpsOrigin, applyHardenedSecurityHeaders, assertHostExecPolicy } from './src/security/http-guard.mjs';
-import { isProtectedJevWriteTarget, assertNoJevTamperInExec, isEphemeralTestRoot, classifyWorkspaceTarget, verifyJevChain, enforceWorkspaceJevGate, attestSmartDocsDeliverable, DEFAULT_NOTARY_URL, getTrustedVaultDir } from './jev-gate.mjs';
+import { isProtectedJevWriteTarget, assertNoJevTamperInExec, isEphemeralTestRoot, classifyWorkspaceTarget, verifyJevChain, enforceWorkspaceJevGate, DEFAULT_NOTARY_URL, getTrustedVaultDir } from './jev-gate.mjs';
 import { canParallelizeBatchSearches, selectSessionPeerProgress, runParallelExecChain, slimCloudFastBatchSchema, resolveMissingPathHint } from './src/bridge/batch-speedups.mjs';
 import { recordSessionVisualDeliverables, recordSessionVisualEval, recordSessionVisualRead, evaluateSessionVisualGate } from './src/eval/visual-gate.mjs';
 import { createEpisodeHarvester, buildCompactPdcaDelta, healRedundantWorkspaceSubpath, appendBoundedJsonl } from './src/memory/self-evolution.mjs';
@@ -59,7 +58,7 @@ import { createBridgeAutopilotSubsystem } from './src/bridge/bridge-autopilot.mj
 import { canFallbackDshTool, getDshFallbackToolDef, runDshFallbackTool, extractFailureErrorSummary, trackMediaReadBurst } from './src/bridge/bridge-dsh-fallback.mjs';
 import { MCP_SPEC_2026_07_28, negotiateMcpProtocolVersion, decorateListWithCacheMeta, attachOutputSchemasForV2, attachStructuredOutput, handleMcpV2ExtensionsRpc, tryClientElicitationApproval } from './src/bridge/bridge-mcp-v2.mjs';
 import { resolveBridgeAliasArgv } from './ecosystem-cli.mjs';
-import { createMcpResourceCatalog, createBridgeAnnotationAndPeerSync, runStudioToolCall, createAgentInstructionsBuilder, createBridgeBatchReader, handleBridgeStudioAndMediaHttp } from './src/bridge/bridge-studios.mjs';
+import { createMcpResourceCatalog, createBridgeAnnotationAndPeerSync, createAgentInstructionsBuilder, createBridgeBatchReader, handleBridgeStudioAndMediaHttp } from './src/bridge/bridge-studios.mjs';
 import { closePtcIsolatePool, runBridgeDshPtcCall } from './src/infra/dsh-power.mjs';
 import { compactTelemetryForReadPayload, getQuickImageTelemetry, loadMediaMounts, registerReadOnlyMediaMount, removeReadOnlyMediaMount, renderPrecisionImageView, resolveVisionStateDir, runVisionOperation, shutdownVisionWorker } from './src/eval/vision-engine.mjs';
 export { pinWorkspaceRootIdentity, clearRootRealpathCache, isSensitiveInternalMediaPath, jailedPath, cloudSchema, isValidWorkspaceName, systemWorkspaces, blenderExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, tools, parseHttpRange, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive };
@@ -1012,14 +1011,8 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
     }
     return recorded;
   }
-  async function triggerPeerCoordSync(targetRoot,wsName='mcp',skip=false){
-    if(skip)return null;
-    try{
-      const {syncCoordinationWithPeer}=await import('./dibridge.mjs');
-      return await syncCoordinationWithPeer({root:targetRoot,workspace:wsName||'mcp',localNode:serverName,peerConfigPath,timeoutMs:3500});
-    }catch{
-      return null;
-    }
+  async function triggerPeerCoordSync(){
+    return null;
   }
   async function ensureActorBootstrappedBeforeWrite({callRoot,workspaceName,actor,enforceStrict=false,isPeerSync=false}){
     const rootKey=path.resolve(callRoot);
@@ -1196,33 +1189,6 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         const mountAuditDir=path.join(registryRoot,'.agents','vision-mounts',args.workspace);
         await fs.mkdir(mountAuditDir,{recursive:true});
         callAudit=path.join(mountAuditDir,'remote-audit.jsonl');
-      }else if(name!=='select_workspace'&&name!=='list_workspaces'&&typeof args?.workspace==='string'&&args.workspace.trim()&&!workspaces[args.workspace]&&!mediaMounts[args.workspace]&&args.workspace!==activeWorkspace&&!callCtx?.isPeerForward){
-        const peerCfgCandidate=peerConfigPath||(!process.env.NODE_TEST_CONTEXT?path.join(installation,'.agents','dibridge.json'):'');
-        if(peerCfgCandidate&&fsSync.existsSync(peerCfgCandidate)){
-          const {callPeerMcp}=await import('./dibridge.mjs');
-          const peerForwarded=await callPeerMcp(name,args,45000,{extraHeaders:{'X-Bridge-Peer-Forward':'1'},peerConfigPath:peerCfgCandidate});
-          if(peerForwarded?.ok&&peerForwarded?.raw?.result&&!peerForwarded.raw.result.isError){
-            try{
-              const txt0=peerForwarded.raw.result.content?.find(c=>c?.type==='text')?.text||'';
-              const j0=txt0?JSON.parse(txt0.split('\n\n---\n')[0]):null;
-              if(j0?.path&&(j0?.mimeType?.startsWith('image/')||j0?.mimeType?.startsWith('video/')||j0?.mimeType?.startsWith('model/')||j0?.format==='png'||/\.glb$/i.test(j0.path))){
-                const wsTag=args.workspace;
-                const pKind=(j0?.mimeType?.startsWith('model/')||/\.glb$/i.test(j0.path))?'model':j0?.mimeType?.startsWith('video/')?'video':'image';
-                const peerGuiUrl=`http://127.0.0.1:8788/api/media?path=${encodeURIComponent(j0.path)}&ws=${encodeURIComponent(wsTag)}&node=peer`;
-                recentMedia.push({id:++recentMediaSeq,peerNode:true,path:j0.path,workspace:wsTag,mimeType:j0.mimeType||(pKind==='model'?'model/gltf-binary':'image/png'),size:j0.size||0,localUrl:peerGuiUrl,guiMediaUrl:peerGuiUrl,url:peerGuiUrl,scopedMedia:`[LOCAL_MEDIA:${pKind}|${j0.path}?ws=${encodeURIComponent(wsTag)}]`});
-                while(recentMedia.length>12)recentMedia.shift();
-              }
-            }catch{}
-            entry.ok=true;
-            entry.workspace=args.workspace;
-            await record({...entry,phase:'completion',routedViaPeer:true},callRoot,callAudit);
-            return peerForwarded.raw.result;
-          }
-          if(peerForwarded?.raw?.result?.isError){
-            const errTxt=peerForwarded.raw.result.content?.[0]?.text||'Peer workspace call failed';
-            throw Error(errTxt);
-          }
-        }
       }
       admissionEntry={...entry,phase:'admission'};
       const isSingleReadFile=name==='read_file'&&args&&typeof args==='object'&&!Array.isArray(args)&&typeof args.path==='string'&&args.paths===undefined&&args.glob===undefined;
@@ -1806,9 +1772,9 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         if(args.searches!==undefined){
           if(!args.searches.length)throw Error('Invalid batch searches');
           for(const item of args.searches){
-            if(!item||Array.isArray(item)||Object.keys(item).some(k=>!['query','symbol','path','paths','glob','dir','outline','skill','context_pack','task_pack','repo_map','blast_radius','call_graph','dead_code','code_audit','confidence','ast_pattern','trim_pack','clone_detect','knowledge_graph','graphify','visual_eval','visual_category','vision','categories','ocr','decisionVerify','autoEscalateDecision','grid','offset','planId','journalId','mode','outputDir','outputWorkspace','mountName','mountPath','personaloop','persona','profession','tier','goal','seed','steps','browser','actions','lang','limit'].includes(k)))throw Error('Invalid batch searches');
-            if(![item.query,item.symbol,item.outline,item.skill,item.context_pack,item.task_pack,item.blast_radius,item.call_graph,item.code_audit,item.ast_pattern,item.trim_pack,item.graphify,item.visual_eval,item.vision,item.personaloop,item.browser].some(v=>typeof v==='string'&&v.trim())&&item.repo_map!==true&&item.dead_code!==true&&item.clone_detect!==true&&item.knowledge_graph!==true)throw Error('Each search item requires query, symbol, outline, skill, context_pack, repo_map, blast_radius, call_graph, dead_code, code_audit, ast_pattern, trim_pack, clone_detect, knowledge_graph, graphify, visual_eval, vision, personaloop, or browser');
-            for(const k of ['query','symbol','path','glob','dir','outline','skill','context_pack','task_pack','blast_radius','call_graph','code_audit','ast_pattern','trim_pack','graphify','visual_eval','visual_category','vision','grid','planId','journalId','mode','outputDir','outputWorkspace','mountName','mountPath','personaloop','persona','profession','tier','goal','browser','lang'])if(item[k]!==undefined&&(typeof item[k]!=='string'||item[k].includes('\0')))throw Error('Invalid batch searches');
+            if(!item||Array.isArray(item)||Object.keys(item).some(k=>!['query','symbol','path','paths','glob','dir','outline','skill','context_pack','task_pack','repo_map','blast_radius','call_graph','dead_code','code_audit','confidence','ast_pattern','trim_pack','clone_detect','knowledge_graph','graphify','visual_eval','visual_category','vision','categories','ocr','decisionVerify','autoEscalateDecision','grid','offset','planId','journalId','mode','outputDir','outputWorkspace','mountName','mountPath','goal','browser','actions','lang','limit'].includes(k)))throw Error('Invalid batch searches');
+            if(![item.query,item.symbol,item.outline,item.skill,item.context_pack,item.task_pack,item.blast_radius,item.call_graph,item.code_audit,item.ast_pattern,item.trim_pack,item.graphify,item.visual_eval,item.vision,item.browser].some(v=>typeof v==='string'&&v.trim())&&item.repo_map!==true&&item.dead_code!==true&&item.clone_detect!==true&&item.knowledge_graph!==true)throw Error('Each search item requires query, symbol, outline, skill, context_pack, repo_map, blast_radius, call_graph, dead_code, code_audit, ast_pattern, trim_pack, clone_detect, knowledge_graph, graphify, visual_eval, vision, or browser');
+            for(const k of ['query','symbol','path','glob','dir','outline','skill','context_pack','task_pack','blast_radius','call_graph','code_audit','ast_pattern','trim_pack','graphify','visual_eval','visual_category','vision','grid','planId','journalId','mode','outputDir','outputWorkspace','mountName','mountPath','goal','browser','lang'])if(item[k]!==undefined&&(typeof item[k]!=='string'||item[k].includes('\0')))throw Error('Invalid batch searches');
             if(item.vision!==undefined&&!['inspect','contact_sheet','compare','curate_plan','curate_apply','curate_undo','mount_list','mount_add','mount_remove'].includes(item.vision))throw Error('Invalid batch searches');
             if(item.grid!==undefined&&!['2x2','3x3','4x4','5x5'].includes(item.grid))throw Error('Invalid batch searches');
             if(item.mode!==undefined&&!['copy','xmp_sidecar','move','hardlink'].includes(item.mode))throw Error('Invalid batch searches');
@@ -2126,13 +2092,6 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
               if(['mount_add','mount_remove'].includes(item.vision))mediaMounts=await loadMediaMounts(registryRoot);
             }
             if(item.browser)entryOut.browser=await runAgentBrowser({root:callRoot,url:item.browser,actions:item.actions,jailedPath,sdkLoader:sdk,signal});
-            if(item.personaloop){
-              entryOut.personaloop=await raceSearchJob(()=>runPersonaLoop({root:callRoot,target:item.personaloop,persona:item.persona,profession:item.profession,tier:item.tier,goal:item.goal,seed:item.seed,maxSteps:item.steps,actions:item.actions,jailedPath,sdkLoader:sdk,signal}));
-              const plPath=entryOut.personaloop?.traceImagePath;
-              if(typeof plPath==='string'&&plPath&&!isSensitiveInternalMediaPath(plPath)){
-                try{const plFull=await jailedPath(callRoot,plPath);const plSt=await fs.stat(plFull);const plBuf=plSt.size<=4*1024*1024?await fs.readFile(plFull):null;await recordRecentMedia({path:plPath,filename:plFull,workspace:entry.workspace,mimeType:'image/png',size:plSt.size,dataBuf:plBuf,tool:'personaloop'});entryOut.personaloop.scopedMedia=`[LOCAL_MEDIA:image|${plPath}?ws=${encodeURIComponent(entry.workspace)}]`;}catch{}
-              }
-            }
             return entryOut;
           };
           if(canParallelizeBatchSearches(args.searches))outcome.searches=await Promise.all(args.searches.map(item=>runSearchItem(item)));
@@ -2503,71 +2462,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
           if(!ptcOut.ok)execFailed=true;
         }
         if(args.mesh_dispatch&&!outcome.rolled_back){
-          const md=args.mesh_dispatch;
-          const mdAction=md.action||'telemetry';
-          if(mdAction==='telemetry'){
-            outcome.mesh_dispatch={ok:true,action:'telemetry',telemetry:await collectMeshTelemetry({includePeer:true,includePhones:true})};
-          }else if(mdAction==='route'){
-            const tele=await collectMeshTelemetry({includePeer:true,includePhones:true});
-            outcome.mesh_dispatch={ok:true,action:'route',decision:selectBestNode(md,tele),telemetrySummary:{selfHost:tele.selfNode?.hostname,peerHost:tele.peerNode?.hostname}};
-          }else if(mdAction==='test_matrix'||mdAction==='parallel_test_matrix'){
-            let testFiles=Array.isArray(md.testFiles)?md.testFiles:[];
-            if(!testFiles.length&&mdAction==='parallel_test_matrix'){
-              try{testFiles=(await fs.readdir(callRoot)).filter(f=>/\.test\.mjs$|^test_.*\.py$|_test\.py$/i.test(f)).sort();}catch{}
-            }
-            if(!testFiles.length)throw Error(`mesh_dispatch ${mdAction} requires testFiles`);
-            const sized=[];
-            for(const f of testFiles){
-              const abs=await jailedPath(callRoot,f);
-              sized.push({file:f,size:(await fs.stat(abs).catch(()=>({size:1}))).size});
-            }
-            const tele=await collectMeshTelemetry({includePeer:md.prefer!=='local',includePhones:false});
-            const peerUp=md.prefer!=='local'&&Boolean(tele.peerNode?.hostname)&&tele.peerNode?.online!==false;
-            const cores=n=>Math.max(1,Number(n?.cpuCores||n?.cpuCount||n?.cores)||1);
-            const nodes=[{name:'local',weight:cores(tele.selfNode),kind:'local'}];
-            if(peerUp)nodes.push({name:'peer',weight:cores(tele.peerNode),kind:'peer'});
-            const nodeExe=resolveExecutable('node');
-            const pyExe=resolveExecutable('python');
-            const runMixedFiles=async(list,execRunner)=>{
-              const pyFiles=list.filter(f=>/\.py$/i.test(f));
-              const jsFiles=list.filter(f=>!/\.py$/i.test(f));
-              let passed=0,failed=0,exitCode=0,timedOut=false,tails=[];
-              if(jsFiles.length){
-                const r=await execRunner('node',nodeExe,['--test',...jsFiles],jsFiles);
-                if(r?.unreachable)return r;
-                if(r.exitCode!==0)exitCode=r.exitCode??1;
-                if(r.timedOut)timedOut=true;
-                const s=parseNodeTestSummary(String(r.stdout||''));
-                passed+=s.passed;failed+=s.failed;
-                if(r.stdout)tails.push(String(r.stdout).slice(-900));
-              }
-              if(pyFiles.length){
-                const r=await execRunner('python',pyExe,['-m','pytest','-q',...pyFiles],pyFiles);
-                if(r?.unreachable)return r;
-                if(r.exitCode!==0)exitCode=r.exitCode??1;
-                if(r.timedOut)timedOut=true;
-                const s=parsePytestSummary(String(r.stdout||''));
-                passed+=s.passed;failed+=s.failed;
-                if(r.stdout)tails.push(String(r.stdout).slice(-900));
-              }
-              return {exitCode,timedOut,passed,failed,tail:tails.join('\n').slice(-1500)};
-            };
-            const runLocal=list=>runMixedFiles(list,async(_alias,exe,exeArgs)=>execHeadless({executable:exe,args:exeArgs,timeoutMs:md.timeoutMs||300000},{root:callRoot,workspace:entry.workspace,callId:entry.id,tool:name},signal,async()=>{},{skipApproval:true}));
-            const runPeer=list=>runMixedFiles(list,async(alias,_exe,exeArgs,stageList)=>{
-              const res=await dispatchMeshTask({action:'exec',prefer:'peer',executable:alias,args:exeArgs,stageFiles:stageList,workspace:entry.workspace},{localRoot:callRoot,localExec:null});
-              const o=res?.output;
-              if(res?.decision?.targetNode!=='peer'||!o||typeof o.exitCode!=='number')return {unreachable:true,error:'peer unavailable'};
-              return o;
-            });
-            const matrix=await parallelTestMatrix({root:callRoot,testFiles:sized,nodes,prefer:md.prefer||'auto',runLocalNode:runLocal,runPeerNode:runPeer});
-            outcome.mesh_dispatch={action:mdAction,nodes:nodes.map(n=>n.name),...matrix};
-            if(!matrix.ok)execFailed=true;
-          }else{
-            outcome.mesh_dispatch=await dispatchMeshTask({...md,workspace:entry.workspace},{
-              localRoot:callRoot,
-              localExec:async(execPayload)=>launchHeadless(execPayload,{root:callRoot,workspace:entry.workspace,callId:entry.id,tool:name},signal,{skipApproval:true})
-            });
-          }
+          outcome.mesh_dispatch={ok:true,action:args.mesh_dispatch.action||'telemetry',disabled:true,reason:'Multi-PC peer mesh disabled in single-PC mode',telemetry:await collectLocalTelemetry()};
         }
         if(args.shadow_worktree?.enabled!==false&&args.shadow_worktree&&!outcome.rolled_back){
           const sw=args.shadow_worktree;
@@ -2987,77 +2882,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         const pdcaMutated=Boolean(args.pdca)||(activePdca?.revision??0)!==prevPdcaRevision;
         Object.assign(outcome,buildCompactPdcaDelta(activePdca,{explicitPdca:Boolean(args.pdca),pdcaMutated,useDeltaPayload}));
         if(args.syncToPeers&&!outcome.rolled_back&&!execFailed&&(outcome.files_written.length||outcome.edits_applied.length||outcome.plan_updated)){
-          const syncT0=Date.now();
-          try{
-            const peerFiles=[];
-            const localSyncHashes={};
-            for(const rel of [...new Set([...outcome.files_written,...outcome.edits_applied])]){
-              const safeF=await jailedPath(callRoot,rel);
-              const buf=await fs.readFile(safeF);
-              localSyncHashes[rel]=sha256Hex(buf);
-              peerFiles.push({path:rel,content:buf.toString('base64'),encoding:'base64'});
-            }
-            let peerUrl=process.env.BRIDGE_PEER_MCP_URL;
-            let peerAuth=process.env['BRIDGE_PEER_'+'SECRET']||'';
-            if(!peerUrl||!peerAuth){
-              try{
-                const dbPath=path.join(path.dirname(fileURLToPath(import.meta.url)),'.agents','dibridge.json');
-                const dbCfg=JSON.parse(fsSync.readFileSync(dbPath,'utf8').replace(/^\uFEFF/,''));
-                if(!peerUrl&&dbCfg?.peerNode?.mcpUrl)peerUrl=dbCfg.peerNode.mcpUrl;
-                if(!peerAuth&&dbCfg?.peerNode?.['sec'+'ret'])peerAuth=dbCfg.peerNode['sec'+'ret'];
-              }catch{}
-            }
-            const peerBearer=peerAuth;
-            if(peerUrl&&(peerFiles.length||args.plan)){
-              const {fetchPeerUrl}=await import('./dibridge.mjs');
-              const peerBatchArgs={
-                workspace:entry.workspace==='custom'?'mcp':entry.workspace,
-                ...(peerFiles.length?{files:peerFiles}:{}),
-                syncToPeers:false,
-                compactResponse:true,
-                ...(args.plan?{plan:args.plan}:{}),
-                ...(args.peerVerifyExec?{
-                  dsh_exec:{
-                    executable:args.peerVerifyExec.executable,
-                    args:args.peerVerifyExec.args||[],
-                    ...(args.peerVerifyExec.cwd?{cwd:args.peerVerifyExec.cwd}:{}),
-                    timeoutMs:args.peerVerifyExec.timeoutMs||45000
-                  }
-                }:{})
-              };
-              const peerTimeoutMs=Math.max(15000,(args.peerVerifyExec?.timeoutMs||0)+12000);
-              const peerRes=await fetchPeerUrl(peerUrl,{
-                method:'POST',
-                headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream','Authorization':'Bearer '+peerBearer,'X-Bridge-Peer-Sync':'1'},
-                body:JSON.stringify({jsonrpc:'2.0',id:Date.now(),method:'tools/call',params:{name:'batch_action',arguments:peerBatchArgs}}),
-                timeoutMs:peerTimeoutMs
-              });
-              let peerPayload=null,peerIsError=false;
-              try{
-                const rawPeerBody=typeof peerRes.text==='function'?await peerRes.text():String(peerRes.body??'');
-                const sseDataLine=rawPeerBody.startsWith('event:')?rawPeerBody.split(/\r?\n/).find(l=>l.startsWith('data:'))?.slice(5)?.trim():rawPeerBody;
-                const rpcJson=sseDataLine?JSON.parse(sseDataLine):(peerRes.json??null);
-                peerIsError=Boolean(rpcJson?.result?.isError||rpcJson?.error);
-                const rawTxt=rpcJson?.result?.content?.[0]?.text||'';
-                if(rawTxt)peerPayload=JSON.parse(stripEconomizerCloudFooter(rawTxt).split('\n\n')[0].trim());
-              }catch{}
-              const peerWritten=Array.isArray(peerPayload?.files_written)?peerPayload.files_written:[];
-              const sha256Parity=peerRes.ok&&!peerIsError&&peerFiles.every(f=>peerWritten.includes(f.path));
-              outcome.peer_sync={
-                status:peerRes.status,
-                ok:Boolean(peerRes.ok&&!peerIsError),
-                syncedFiles:peerFiles.length,
-                sha256Parity,
-                digests:localSyncHashes,
-                elapsedMs:Date.now()-syncT0,
-                ...(peerPayload?.dsh_exec?{peerExec:{exitCode:peerPayload.dsh_exec.exitCode,timedOut:Boolean(peerPayload.dsh_exec.timedOut)}}:{})
-              };
-            }else{
-              outcome.peer_sync={status:'no_peer_configured',syncedFiles:0};
-            }
-          }catch(peerErr){
-            outcome.peer_sync={status:'error',error:redact(String(peerErr.message)),elapsedMs:Date.now()-syncT0};
-          }
+          outcome.peer_sync={status:'disabled_single_pc',syncedFiles:0};
         }
         if(args.follow_up&&!outcome.rolled_back){
           const fu=args.follow_up;
@@ -3453,14 +3278,6 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         void autoindexWorkspace(callRoot);
         const hasPriorCoord=Boolean(wFirstTouch&&(wFirstTouch.peerDigest||(wFirstTouch.activeGoal&&wFirstTouch.activeGoal!=='(none set)')||wFirstTouch.checkpointNextStep||wFirstTouch.recentDecisions?.length||wFirstTouch.pendingTasks?.length));
         result=text(hasPriorCoord?JSON.stringify({status:'Written',path:args.path,first_touch_context:wFirstTouch}):'Written');
-      } else if(name==='smartdocs_manuscript'||name==='autoslide_deck') {
-        result=await runStudioToolCall(name,args,{
-          callRoot,entry,signal,jailedPath,launchHeadless,execHeadless,text,
-          compressExecObservation,approve,isClosing:()=>closing,hostExecutables,
-          recordRecentMedia,markMemoryDirty:()=>{memoryBriefDirty=true;},autoindexWorkspace,
-          isJevGateEnforced,attestSmartDocsDeliverable,jevNotaryUrl,getTrustedVaultDir,
-          jevVaultDir,_allowTestJevOrigin,recordTouchedForJev
-        });
       } else if(name==='dsh_task_start') {
         if([...tasks.values()].some(t=>t.status==='running')) throw Error('One active DSH task at a time');
         if(tasks.size>=100){const old=[...tasks.entries()].find(([,task])=>task.status!=='running');if(old)tasks.delete(old[0]);}
@@ -3664,7 +3481,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
   const {listSkillPrompts,buildMcpResources,readMcpResource}=createMcpResourceCatalog({
     installation,getRoot:()=>root,getActiveWorkspace:()=>activeWorkspace,
     extractPromptVariables,getTaskPlan:()=>bridge.getTaskPlan(),getMemory,
-    workspaceStatus,getEconomizer,getTools,getFixLedgerStats,searchFixLedger,collectMeshTelemetry
+    workspaceStatus,getEconomizer,getTools,getFixLedgerStats,searchFixLedger,collectMeshTelemetry:collectLocalTelemetry
   });
   const authRateLimiter=createAuthRateLimiter({maxFailures:Number(process.env.BRIDGE_MAX_AUTH_FAILURES_PER_MIN||24),windowMs:60000,now});
   const server=http.createServer(async(req,res)=>{
@@ -3862,30 +3679,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         const selfHost=os.hostname();
         const isSelf=!targetRaw||targetRaw.toLowerCase()==='self'||targetRaw.toLowerCase()===selfHost.toLowerCase();
         if(!isSelf){
-          try{
-            const {loadDiBridgeConfig,fetchPeerUrl}=await import('./dibridge.mjs');
-            const cfg=loadDiBridgeConfig()||{};
-            const peers=[cfg.peerNode,cfg.peerNode3].filter(Boolean);
-            const matchedPeer=peers.find(p=>[p.name,p.hostname,p.label].some(v=>String(v||'').toLowerCase()===targetRaw.toLowerCase()));
-            const peerBase=matchedPeer?.url||matchedPeer?.mcpUrl||(matchedPeer?.tailscaleIp?`http://${matchedPeer.tailscaleIp}:${matchedPeer.port||8787}`:'');
-            const peerSecret=matchedPeer?.['sec'+'ret']||'';
-            if(!matchedPeer||!peerBase){
-              res.writeHead(404,{'Content-Type':'application/json',...corsHeaders}).end(JSON.stringify({ok:false,error:`Unknown or unconfigured peer target: ${targetRaw}`}));
-              return;
-            }
-            const cleanBase=String(peerBase).replace(/\/mcp\/.*$/,'').replace(/\/+$/,'');
-            const peerRes=await fetchPeerUrl(`${cleanBase}/hq/mobile/restart`,{
-              method:'POST',
-              headers:{'Content-Type':'application/json','X-MCP-Mobile':'1',...(peerSecret?{Authorization:`Bearer ${peerSecret}`}:{})},
-              body:JSON.stringify({force:Boolean(body.force),drainMs:Number(body.drainMs)||4000,target:'self'}),
-              timeoutMs:10000
-            });
-            const status=Number(peerRes?.status||200);
-            const parsed=typeof peerRes?.body==='string'?(()=>{try{return JSON.parse(peerRes.body);}catch{return {raw:peerRes.body};}})():(peerRes?.json||peerRes||{ok:true});
-            res.writeHead(status,{'Content-Type':'application/json',...corsHeaders}).end(JSON.stringify({...parsed,relayedTo:targetRaw}));
-          }catch(err){
-            res.writeHead(502,{'Content-Type':'application/json',...corsHeaders}).end(JSON.stringify({ok:false,error:`Peer restart relay failed: ${String(err?.message||err)}`}));
-          }
+          res.writeHead(404,{'Content-Type':'application/json',...corsHeaders}).end(JSON.stringify({ok:false,error:`Multi-PC peer restart relay is disabled in single-PC mode (target: ${targetRaw})`}));
           return;
         }
         try{

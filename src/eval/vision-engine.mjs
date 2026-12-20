@@ -899,55 +899,15 @@ export async function runVisionOperation({
       });
     }
 
-    // Tier-1 Local / Mesh GPU Semantic Classification on primary non-duplicate items
+    // Tier-1 Local Semantic Classification on primary non-duplicate items
     const primaryItems = [...itemMeta.values()].filter((m) => !m.duplicateOf);
     const teleByAbs = Object.fromEntries(primaryItems.map((m) => [m.absPath, teleByRel.get(m.relPath)]));
-    let semOut = null;
-    const wantPeerClip = args.meshGpu === true || (args.meshGpu !== false && !process.env.NODE_TEST_CONTEXT && primaryItems.length >= 16);
-    if (wantPeerClip) {
-      try {
-        const dbFile = path.join(path.resolve(__dirname, '..', '..'), '.agents', 'dibridge.json');
-        if (fsSync.existsSync(dbFile)) {
-          const { callPeerMcp } = await import('../../dibridge.mjs');
-          const peerItems = [];
-          let peerOk = true;
-          for (let i = 0; i < primaryItems.length; i += 8) {
-            const slicePaths = primaryItems.slice(i, i + 8).map((m) => m.absPath);
-            const thumbsOut = await callVisionWorker({ cmd: 'make_clip_thumbs', paths: slicePaths, size: 160 }, { timeoutMs: 12000 });
-            const validThumbs = (thumbsOut?.items || []).filter((t) => t.b64);
-            if (!validThumbs.length) continue;
-            const reqB64 = Buffer.from(JSON.stringify({ cmd: 'semantic_classify_thumbs', thumbs: validThumbs, categories }), 'utf8').toString('base64');
-            if (reqB64.length > 26000) { peerOk = false; break; }
-            const pyRunner = 'import sys, json, base64, importlib.util; sp=importlib.util.spec_from_file_location("vw","src/eval/vision-worker.py"); m=importlib.util.module_from_spec(sp); sp.loader.exec_module(m); print(json.dumps(m.dispatch_request(json.loads(base64.b64decode(sys.argv[1]).decode("utf-8")))))';
-            const peerRes = await callPeerMcp('dsh_exec', {
-              workspace: 'mcp',
-              executable: 'python',
-              args: ['-P', '-c', pyRunner, reqB64]
-            }, 22000).catch(() => null);
-            const rawTxt = peerRes?.raw?.result?.content?.[0]?.text || '';
-            const execObj = rawTxt ? JSON.parse(rawTxt.split('\n\n---\n')[0]) : null;
-            const clipObj = (execObj?.exitCode === 0 && execObj?.stdout) ? JSON.parse(execObj.stdout.trim().split(/\r?\n/).pop()) : null;
-            if (clipObj?.ok && Array.isArray(clipObj.items)) {
-              peerItems.push(...clipObj.items);
-            } else {
-              peerOk = false;
-              break;
-            }
-          }
-          if (peerOk && peerItems.length > 0) {
-            semOut = { ok: true, engine: 'peer_open_clip', items: peerItems };
-          }
-        }
-      } catch {}
-    }
-    if (!semOut?.ok) {
-      semOut = await callVisionWorker({
-        cmd: 'semantic_classify',
-        paths: primaryItems.map((m) => m.absPath),
-        categories,
-        telemetryByPath: teleByAbs
-      }, { timeoutMs: 25000 });
-    }
+    const semOut = await callVisionWorker({
+      cmd: 'semantic_classify',
+      paths: primaryItems.map((m) => m.absPath),
+      categories,
+      telemetryByPath: teleByAbs
+    }, { timeoutMs: 25000 });
 
     const semByAbs = new Map((semOut?.items || []).map((s) => [s.path, s]));
 

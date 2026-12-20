@@ -3,7 +3,6 @@ import { promises as fs } from 'node:fs';
 import { prewarmSubagentPool, manageHarnessSkills, buildContextPack } from '../ide/ide-tools.mjs';
 import { parseTaskPlanProgress, evaluateQualityGate } from '../eval/engagement-metrics.mjs';
 import { searchFixLedger } from '../memory/fix-ledger.mjs';
-import { prewarmMeshPeer } from '../mesh/mesh-scheduler.mjs';
 import { getPeerProgressDigest, resolveSessionActorId } from '../memory/shared-progress.mjs';
 import { ensureAmbientWatcher } from '../memory/ambient-delta.mjs';
 import { getSwitchyardTierCatalog, getStageHold, loadRoutingStats, summarizeRoutingStats } from '../mesh/switchyard-router.mjs';
@@ -33,7 +32,6 @@ export async function executeWorkspaceBootstrap({
   getSessionSignals,
   buildAgentInstructions
 }) {
-  if (!process.env.NODE_TEST_CONTEXT) prewarmMeshPeer();
   const bootActor = resolveSessionActorId(args.actor, sessionKey, 'cloud');
   sessionBootstrapped.add(`${path.resolve(callRoot)}::${bootActor}`);
   sessionBootstrapped.add(`${path.resolve(callRoot)}::cloud`);

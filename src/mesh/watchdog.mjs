@@ -10,8 +10,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { callPeerMcp, streamToPhones } from '../../dibridge.mjs';
-import { sampleLocalPcTelemetry } from './mesh-scheduler.mjs';
+import { sampleLocalPcTelemetry } from '../infra/local-telemetry.mjs';
 import { assertNoJevTamperInExec, isProtectedJevWriteTarget } from '../../jev-gate.mjs';
 
 const BLOCKED_WATCHDOG_SHELLS = new Set([
@@ -193,7 +192,7 @@ export async function pushPhoneAlert({
   allowPeerRelay = true,
   dedupeWindowMs = PHONE_ALERT_DEDUPE_MS,
   _phoneExec = postPhoneExec,
-  _peerCall = callPeerMcp
+  _peerCall = async () => ({ ok: false, error: 'Single-PC mode: peer mesh disabled' })
 } = {}) {
   const cleanTargets = (Array.isArray(targets) ? targets : [targets]).map((t) => String(t).toLowerCase()).filter((t) => t === 's22' || t === 'note');
   if (!cleanTargets.length) return { ok: true, skipped: true, results: {} };
@@ -474,7 +473,7 @@ async function evaluateSingleWatchdog(root, spec, { nowMs = Date.now(), force = 
     spec.completedAt = new Date().toISOString();
     let streamOut = null;
     if (spec.autoStreamToPhones && notifyPhones.length) {
-      streamOut = await streamToPhones({ filePath: absTarget, targets: notifyPhones }).catch((e) => ({ ok: false, error: e.message }));
+      streamOut = { ok: false, error: 'Phone push disabled in single-PC mode' };
     }
     const msg = `Artifact ready: ${path.basename(absTarget)} (${Math.round(st.size / 1024)} KB)${streamOut?.ok ? ' [streamed to phone]' : ''}`;
     appendWatchdogEvent(root, { id: spec.id, kind: spec.kind, event: 'artifact_ready', path: absTarget, sizeBytes: st.size, message: msg });

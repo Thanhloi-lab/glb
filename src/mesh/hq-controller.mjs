@@ -11,7 +11,6 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { detectPythonExecutable } from '../bridge/bridge-schemas.mjs';
-import { fetchPeerUrl, callPeerMcp } from '../../dibridge.mjs';
 import { getSandboxFullStatus, ensureAgentWindowPool } from './cloud-swarm-sandbox.mjs';
 import { isSensitiveInternalMediaPath, jailedPath } from '../../bridge.mjs';
 
@@ -366,77 +365,8 @@ async function fetchPeerSnapshotCached(installDir = __dirname, force = false) {
   if (!p?.mcpUrl) {
     return { online: false, hostname: p?.hostname || 'NODE-PEER-2', connector: p?.connector || 'Local MCP 2', workspaces: {}, auditEntries: [], telemetry: null };
   }
-  const baseOrigin = new URL(p.mcpUrl).origin;
-  const peerKey = p['sec' + 'ret'] || '';
-  const peerDirectOrigin = p.tailscaleIp ? `http://${p.tailscaleIp}:${p.port || 8787}` : '';
-  const t0 = Date.now();
-  try {
-    const [healthRes, peerWsRes, peerNudgeRes, peerMetaRes] = await Promise.all([
-      fetchPeerUrl(`${baseOrigin}/`, { method: 'GET', timeoutMs: 2200 }).catch(() => null),
-      callPeerMcp('list_workspaces', {}, 2800).catch(() => null),
-      (peerKey && (peerDirectOrigin || baseOrigin))
-        ? fetch(`${peerDirectOrigin || baseOrigin}/autopilot/nudge?sinceMediaId=9007199254740991&omitDataUri=1`, {
-            headers: { Authorization: 'Bearer ' + peerKey, 'X-DiBridge-Media-Hop': '1' },
-            signal: AbortSignal.timeout(2000)
-          }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-        : Promise.resolve(null),
-      (peerKey && (peerDirectOrigin || baseOrigin))
-        ? fetch(`${peerDirectOrigin || baseOrigin}/hq/workspace-meta`, {
-            headers: { Authorization: 'Bearer ' + peerKey, 'X-DiBridge-Media-Hop': '1' },
-            signal: AbortSignal.timeout(2000)
-          }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-        : Promise.resolve(null)
-    ]);
-    const online = Boolean((healthRes && healthRes.status >= 200 && healthRes.status < 300) || peerWsRes || peerNudgeRes);
-    const rttMs = online ? (Date.now() - t0) : null;
-    let healthJson = null;
-    if (healthRes) {
-      try { healthJson = JSON.parse(await healthRes.text()); } catch {}
-    }
-    let mcpWorkspaces = {};
-    let mcpActiveWs = '';
-    let peerFollowUp = null;
-    try {
-      const resObj = peerWsRes?.raw?.result || peerWsRes?.result || peerWsRes;
-      if (resObj?._meta?.followUp) peerFollowUp = resObj._meta.followUp;
-      const txt = resObj?.content?.[0]?.text || '';
-      if (txt) {
-        const parsedWs = JSON.parse(txt);
-        if (parsedWs?.workspaces && typeof parsedWs.workspaces === 'object') mcpWorkspaces = parsedWs.workspaces;
-        if (parsedWs?.activeWorkspace) mcpActiveWs = parsedWs.activeWorkspace;
-      }
-    } catch {}
-    const peerData = {
-      online,
-      rttMs,
-      hostname: p.hostname || 'NODE-PEER-2',
-      connector: p.connector || 'Local MCP 2',
-      domain: p.domain || '',
-      tailscaleIp: p.tailscaleIp || '',
-      root: p.root || '',
-      health: healthJson,
-      nudge: peerNudgeRes,
-      followUp: peerFollowUp,
-      activeWorkspace: mcpActiveWs || peerFollowUp?.workspace || peerNudgeRes?.activeWorkspace || healthJson?.activeWorkspace || 'peer',
-      workspaces: { ...(healthJson?.workspaces || {}), ...mcpWorkspaces },
-      workspaceMeta: peerMetaRes?.workspaceMeta || {}
-    };
-    peerSnapshotCache = { at: Date.now(), data: peerData, refreshing: false };
-    return peerData;
-  } catch {
-    const offline = {
-      online: false,
-      rttMs: null,
-      hostname: p.hostname || 'NODE-PEER-2',
-      connector: p.connector || 'Local MCP 2',
-      domain: p.domain || '',
-      tailscaleIp: p.tailscaleIp || '',
-      root: p.root || '',
-      workspaces: {}
-    };
-    peerSnapshotCache = { at: Date.now(), data: offline, refreshing: false };
-    return offline;
-  }
+  // Single-PC mode: peer mesh probing disabled
+  return { online: false, hostname: p?.hostname || 'NODE-PEER-2', connector: p?.connector || 'Local MCP 2', domain: p?.domain || '', workspaces: {}, auditEntries: [], telemetry: null };
 }
 
 async function fetchPeer3SnapshotCached(installDir = __dirname, force = false) {

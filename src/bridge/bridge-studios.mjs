@@ -9,374 +9,20 @@ import fsSync, { promises as fs } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { PTC_SDK_DTS } from '../mesh/ptc-sdk-dts.mjs';
-import { sanitizeMarkdownRelPath, buildAudioReviewMarkdown, buildAudioFeedbackPrompt } from '../platform/audio-review-studio.mjs';
 import { compactTelemetryForReadPayload, getQuickImageTelemetry, renderPrecisionImageView, resolveVisionStateDir, runVisionOperation } from '../eval/vision-engine.mjs';
 import { studioAnnotateSig, verifyStudioGallerySig } from '../security/http-guard.mjs';
 import { classifyStudioItemKind, discoverWorkspaceStudioItems, buildDocumentReviewMarkdown } from '../mesh/long-task-continuity.mjs';
 
+function sanitizeMarkdownRelPath(rawName, fallbackName = 'review.md') {
+  const clean = String(rawName || '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\.\./g, '').trim();
+  const base = clean ? clean.replace(/[^a-zA-Z0-9._/-]+/g, '_') : fallbackName;
+  const withExt = /\.md$/i.test(base) ? base : `${base}.md`;
+  return withExt.startsWith('renders/') ? withExt : `renders/annotations/${path.posix.basename(withExt)}`;
+}
+
 const vendorGzipCache = new Map();
 function acceptsGzip(req) {
   return /\bgzip\b/i.test(String(req?.headers?.['accept-encoding'] || ''));
-}
-
-export async function runStudioToolCall(name, args, ctx) {
-  const {
-    callRoot,
-    entry,
-    signal,
-    jailedPath,
-    launchHeadless,
-    execHeadless,
-    text,
-    compressExecObservation,
-    approve,
-    isClosing,
-    hostExecutables,
-    recordRecentMedia,
-    markMemoryDirty,
-    autoindexWorkspace,
-    isJevGateEnforced,
-    attestSmartDocsDeliverable,
-    jevNotaryUrl,
-    getTrustedVaultDir,
-    jevVaultDir,
-    _allowTestJevOrigin,
-    recordTouchedForJev
-  } = ctx;
-
-  if (name === 'smartdocs_manuscript') {
-    for (const k of ['specPath', 'dossierPath', 'filePath', 'libraryPath']) {
-      if (args[k] !== undefined) await jailedPath(callRoot, args[k], false);
-    }
-    for (const k of ['outputDir', 'outputDocx', 'outputPdf']) {
-      if (args[k] !== undefined) await jailedPath(callRoot, args[k], true);
-    }
-    if (args.action === 'smart_pdf') {
-      const srcRel = args.filePath || args.outputDocx;
-      if (!srcRel) throw Error('smart_pdf requires filePath or outputDocx');
-      const dstRel = args.outputPdf || (srcRel.replace(/\.docx$/i, '') + '_smart.pdf');
-      const absSrc = await jailedPath(callRoot, srcRel, false);
-      const absDst = await jailedPath(callRoot, dstRel, true);
-      await fs.mkdir(path.dirname(absDst), { recursive: true });
-      const pdfGuruCliPy = String.raw`./workspace\pdf-guru\src\cli.py`;
-      const pdfExec = fsSync.existsSync(pdfGuruCliPy)
-        ? { executable: 'python', args: ['-c', 'import sys; sys.path.insert(0, r"./workspace"); from src.cli import main; main()', 'convert', absSrc, '-o', absDst, '--smart'] }
-        : { executable: 'pdf-guru', args: ['convert', absSrc, '-o', absDst, '--smart'] };
-      const pdfOut = await launchHeadless(
-        { ...pdfExec, workspace: args.workspace, background: args.background, syncWaitMs: args.syncWaitMs, timeoutMs: args.timeoutMs ?? 120000 },
-        { root: callRoot, workspace: entry.workspace, callId: entry.id, tool: name },
-        signal
-      );
-      return {
-        ...text(pdfOut.jobId ? pdfOut : { ok: pdfOut.exitCode === 0 && !pdfOut.timedOut, action: 'smart_pdf', sourceDocx: srcRel, outputPdf: dstRel, ...compressExecObservation(pdfOut) }),
-        isError: !pdfOut.jobId && (pdfOut.exitCode !== 0 || pdfOut.timedOut)
-      };
-    }
-
-    let effectiveSpecPath = args.specPath;
-    let alreadyApproved = false;
-    if (args.specJson !== undefined) {
-      let parsedSpec;
-      try { parsedSpec = JSON.parse(args.specJson); } catch (e) { throw Error('Invalid specJson: ' + e.message); }
-      if (!parsedSpec || typeof parsedSpec !== 'object' || Array.isArray(parsedSpec)) throw Error('specJson must be a JSON object');
-      const relDir = (args.outputDir || 'manuscript_pkg').replaceAll('\\', '/');
-      const inlineRel = path.posix.join(relDir, 'manuscript_spec_inline.json');
-      const absInline = await jailedPath(callRoot, inlineRel, true);
-      if (!await approve(`smartdocs_manuscript (${args.action}) with inline ManuscriptSpec -> ${inlineRel}`) || isClosing()) {
-        throw Error('Owner denied or bridge shutting down');
-      }
-      alreadyApproved = true;
-      await fs.mkdir(path.dirname(absInline), { recursive: true });
-      await fs.writeFile(absInline, JSON.stringify(parsedSpec, null, 2), 'utf8');
-      effectiveSpecPath = inlineRel;
-    }
-
-    const cliAction = { init_spec: 'init-spec', inspect_fields: 'inspect-fields', figure_build: 'figure-build', figure_audit: 'figure-audit' }[args.action] ?? args.action;
-    const useStandalone = fsSync.existsSync(hostExecutables['smartdocs-manuscript']);
-    const execAlias = useStandalone ? 'smartdocs-manuscript' : 'wordcraft-cli';
-    const cliArgs = useStandalone ? [cliAction] : ['manuscript', cliAction];
-    const pushOpt = (flag, val) => { if (val !== undefined && val !== null && String(val).length > 0) cliArgs.push(flag, String(val)); };
-    pushOpt('--file', args.filePath);
-    pushOpt('--spec', effectiveSpecPath);
-    pushOpt('--section', args.section);
-    pushOpt('--figure-index', args.figureIndex);
-    pushOpt('--dossier', args.dossierPath);
-    pushOpt('--topic', args.topic);
-    pushOpt('--subtopics', args.subtopics);
-    pushOpt('--title', args.title);
-    pushOpt('--article-type', args.articleType);
-    pushOpt('--preset', args.preset);
-    pushOpt('--style', args.citationStyle);
-    pushOpt('--paper', args.paperSize);
-    pushOpt('--library', args.libraryPath);
-    pushOpt('--lib-name', args.libraryName);
-    pushOpt('--output-dir', args.outputDir);
-    pushOpt('--out', args.outputDocx);
-    pushOpt('--pdf', args.outputPdf);
-    pushOpt('--count', args.count);
-    pushOpt('--words', args.words);
-    pushOpt('--figures', args.figures);
-    pushOpt('--tables', args.tables);
-    pushOpt('--min-year', args.minYear);
-    pushOpt('--max-year', args.maxYear);
-    if (args.renderPages) cliArgs.push('--render-pages');
-    if (args.stripCodes) cliArgs.push('--strip-codes');
-    if (args.offline) cliArgs.push('--offline');
-    if (args.useLlm) cliArgs.push('--use-llm');
-    if (args.allowDraft) cliArgs.push('--allow-draft');
-
-    const finalizeManuscriptOut = async (execOut) => {
-      if (execOut.exitCode !== 0 || execOut.timedOut) return {};
-      let parsedPayload = null;
-      try { parsedPayload = JSON.parse(execOut.stdout); } catch {}
-      if (!parsedPayload && args.action === 'research') {
-        try {
-          const relDossier = path.posix.join((args.outputDir || 'manuscript_pkg').replaceAll('\\', '/'), 'research_dossier.json');
-          const absDossier = await jailedPath(callRoot, relDossier, false);
-          const fullDossier = JSON.parse(await fs.readFile(absDossier, 'utf8'));
-          parsedPayload = {
-            topic: fullDossier.topic,
-            subtopics: fullDossier.subtopics,
-            preset_id: fullDossier.preset_id,
-            citation_style: fullDossier.citation_style,
-            library_name: fullDossier.library_name,
-            library_db_id: fullDossier.library_db_id,
-            enl_path: fullDossier.enl_path,
-            enlx_path: fullDossier.enlx_path,
-            ris_path: fullDossier.ris_path,
-            xml_path: fullDossier.xml_path,
-            dossier_json_path: relDossier,
-            spec_template_path: fullDossier.spec_template_path,
-            bibliometrics: fullDossier.bibliometrics,
-            clusters: fullDossier.clusters,
-            paper_count: (fullDossier.papers ?? []).length,
-            top_papers: (fullDossier.papers ?? []).slice(0, 12)
-          };
-        } catch {}
-      }
-      const renderedPageMedia = [];
-      const rawPngs = [
-        ...(parsedPayload?.rendered_page_pngs ?? parsedPayload?.readinessReport?.rendered_page_pngs ?? []),
-        ...((parsedPayload?.figures ?? parsedPayload?.figureAudits ?? parsedPayload?.figure_audits ?? parsedPayload?.readinessReport?.figure_audits ?? [])
-          .map((f) => f?.pngPath || f?.image_path || f?.figure?.image_path).filter(Boolean))
-      ];
-      if (Array.isArray(rawPngs)) {
-        for (const p of rawPngs.slice(0, 8)) {
-          if (typeof p !== 'string') continue;
-          const absP = path.isAbsolute(p) ? p : path.resolve(callRoot, p);
-          const relP = path.relative(callRoot, absP).replaceAll('\\', '/');
-          if (!relP || relP.startsWith('..') || path.isAbsolute(relP)) continue;
-          const safeP = await jailedPath(callRoot, relP, false).catch(() => null);
-          if (!safeP) continue;
-          const st = await fs.stat(safeP).catch(() => null);
-          if (st?.isFile() && st.size > 0 && st.size <= 16 * 1024 * 1024) {
-            const buf = st.size <= 4 * 1024 * 1024 ? await fs.readFile(safeP).catch(() => null) : null;
-            const rec = await recordRecentMedia({ path: relP, filename: safeP, workspace: entry.workspace, mimeType: 'image/png', size: st.size, dataBuf: buf, tool: 'smartdocs_manuscript' });
-            if (rec) renderedPageMedia.push({ path: relP, workspace: entry.workspace, localMedia: rec.localMedia, scopedMedia: rec.scopedMedia, linkFreeMedia: rec.linkFreeMedia });
-          }
-        }
-      }
-      let smartPdfInfo = null;
-      if (args.smartPdf) {
-        const docxCandidate = parsedPayload?.docx_path ?? parsedPayload?.readinessReport?.docx_path ?? args.outputDocx;
-        const pdfGuruCliPy = String.raw`./workspace\pdf-guru\src\cli.py`;
-        if (typeof docxCandidate === 'string' && fsSync.existsSync(pdfGuruCliPy)) {
-          const absDocx = path.isAbsolute(docxCandidate) ? docxCandidate : path.resolve(callRoot, docxCandidate);
-          const relDocx = path.relative(callRoot, absDocx).replaceAll('\\', '/');
-          if (relDocx && !relDocx.startsWith('..') && !path.isAbsolute(relDocx)) {
-            const relSmartPdf = relDocx.replace(/\.docx$/i, '') + '_smart.pdf';
-            const absSmartPdf = await jailedPath(callRoot, relSmartPdf, true);
-            const spOut = await execHeadless(
-              { executable: 'python', args: ['-c', 'import sys; sys.path.insert(0, r"./workspace"); from src.cli import main; main()', 'convert', absDocx, '-o', absSmartPdf, '--smart'], workspace: args.workspace, timeoutMs: 120000 },
-              { root: callRoot, workspace: entry.workspace, callId: entry.id, tool: name },
-              undefined,
-              async () => {},
-              { skipApproval: true }
-            );
-            smartPdfInfo = { ok: spOut.exitCode === 0 && !spOut.timedOut, outputPdf: relSmartPdf, exitCode: spOut.exitCode };
-          }
-        }
-      }
-      if (['research', 'init_spec', 'figure_build', 'compose', 'run'].includes(args.action)) {
-        markMemoryDirty();
-        void autoindexWorkspace(callRoot);
-      }
-      let jevNotary = null;
-      if (['compose', 'run', 'audit'].includes(args.action) && isJevGateEnforced(callRoot)) {
-        jevNotary = await attestSmartDocsDeliverable({
-          root: callRoot,
-          action: args.action,
-          specPath: effectiveSpecPath,
-          dossierPath: args.dossierPath,
-          filePath: args.filePath,
-          outputDir: args.outputDir,
-          outputDocx: args.outputDocx,
-          parsedResult: parsedPayload,
-          notaryUrl: jevNotaryUrl,
-          vaultDir: getTrustedVaultDir(jevVaultDir),
-          pythonBin: hostExecutables.python,
-          allowTestOrigin: _allowTestJevOrigin
-        });
-        if (jevNotary?.subjectPath) recordTouchedForJev(callRoot, [jevNotary.subjectPath]);
-        if (parsedPayload && typeof parsedPayload === 'object' && jevNotary?.required) {
-          parsedPayload.jev_notary = jevNotary;
-          if (!jevNotary.verified) {
-            parsedPayload.ready_to_submit = false;
-            if (parsedPayload.readinessReport && typeof parsedPayload.readinessReport === 'object') {
-              parsedPayload.readinessReport.ready_to_submit = false;
-            }
-          }
-        }
-      }
-      return {
-        parsedResult: parsedPayload,
-        ...(jevNotary?.required ? { jevNotary } : {}),
-        ...(smartPdfInfo ? { smartPdf: smartPdfInfo } : {}),
-        ...(renderedPageMedia.length ? { renderedPageMedia, mediaDisplayNotice: `MANDATORY INLINE DISPLAY & VISUAL INSPECTION: Inspect rendered manuscript pages via read_file and include ${renderedPageMedia.map((m) => m.scopedMedia || m.linkFreeMedia).join(' ')} in your response.` } : {})
-      };
-    };
-
-    const rawOut = await launchHeadless(
-      { executable: execAlias, args: cliArgs, workspace: args.workspace, background: args.background, syncWaitMs: args.syncWaitMs, timeoutMs: args.timeoutMs ?? 300000 },
-      { root: callRoot, workspace: entry.workspace, callId: entry.id, tool: name },
-      signal,
-      { skipApproval: alreadyApproved, onSettle: (out) => finalizeManuscriptOut(out) }
-    );
-    if (rawOut.jobId) return text(rawOut);
-    if (rawOut.exitCode !== 0 || rawOut.timedOut) return { ...text(compressExecObservation(rawOut)), isError: true };
-    const extra = await finalizeManuscriptOut(rawOut);
-    const jevAuditBlocked = Boolean(args.action === 'audit' && extra.jevNotary?.required && !extra.jevNotary.verified);
-    return {
-      ...text({
-        ok: !jevAuditBlocked,
-        action: args.action,
-        executable: execAlias,
-        result: extra.parsedResult ?? rawOut.stdout,
-        ...(extra.jevNotary ? { jevNotary: extra.jevNotary } : {}),
-        ...(extra.smartPdf ? { smartPdf: extra.smartPdf } : {}),
-        ...(extra.renderedPageMedia ? { renderedPageMedia: extra.renderedPageMedia, mediaDisplayNotice: extra.mediaDisplayNotice } : {})
-      }),
-      isError: jevAuditBlocked
-    };
-  }
-
-  // autoslide_deck
-  for (const k of ['specPath', 'sourcePath', 'ledgerPath', 'pptxPath']) {
-    if (args[k] !== undefined) await jailedPath(callRoot, args[k], false);
-  }
-  for (const k of ['outSpecPath', 'outputPptx', 'outputPlan', 'renderDir', 'outputDir']) {
-    if (args[k] !== undefined) await jailedPath(callRoot, args[k], true);
-  }
-  let effectiveSpecPath = args.specPath;
-  let alreadyApproved = false;
-  if (args.specJson !== undefined) {
-    let parsedSpec;
-    try { parsedSpec = JSON.parse(args.specJson); } catch (e) { throw Error('Invalid specJson: ' + e.message); }
-    if (!parsedSpec || typeof parsedSpec !== 'object' || Array.isArray(parsedSpec)) throw Error('specJson must be a JSON object');
-    const relDir = (args.outputDir || 'autoslide_pkg').replaceAll('\\', '/');
-    const inlineRel = path.posix.join(relDir, 'deck_spec_inline.json');
-    const absInline = await jailedPath(callRoot, inlineRel, true);
-    if (!await approve(`autoslide_deck (${args.action}) with inline DeckSpec -> ${inlineRel}`) || isClosing()) {
-      throw Error('Owner denied or bridge shutting down');
-    }
-    alreadyApproved = true;
-    await fs.mkdir(path.dirname(absInline), { recursive: true });
-    await fs.writeFile(absInline, JSON.stringify(parsedSpec, null, 2), 'utf8');
-    effectiveSpecPath = inlineRel;
-  }
-  const pushOpt = (arr, flag, val) => { if (val !== undefined && val !== null && String(val).length > 0) arr.push(flag, String(val)); };
-  const cliArgs = [];
-  if (args.action === 'guide') {
-    cliArgs.push('guide');
-  } else if (args.action === 'init_sample') {
-    cliArgs.push('init-sample');
-    pushOpt(cliArgs, '--out', args.outSpecPath || effectiveSpecPath || 'sample_spec.json');
-  } else if (args.action === 'ingest') {
-    cliArgs.push('ingest');
-    pushOpt(cliArgs, '--in', args.sourcePath);
-    pushOpt(cliArgs, '--out', args.ledgerPath || 'facts_ledger.json');
-  } else if (args.action === 'plan') {
-    cliArgs.push('plan');
-    pushOpt(cliArgs, '--spec', effectiveSpecPath);
-    pushOpt(cliArgs, '--out', args.outputPlan || 'delivery_plan.md');
-  } else if (args.action === 'draft' || args.action === 'build') {
-    cliArgs.push(args.action);
-    pushOpt(cliArgs, '--spec', effectiveSpecPath);
-    pushOpt(cliArgs, '--out', args.outputPptx || (args.action === 'draft' ? 'wireframe_draft.pptx' : 'final_keynote.pptx'));
-    pushOpt(cliArgs, '--ledger', args.ledgerPath);
-    if (args.action === 'build') pushOpt(cliArgs, '--render-dir', args.renderDir);
-  } else if (args.action === 'comments_inspect') {
-    cliArgs.push('comments', 'inspect');
-    pushOpt(cliArgs, '--in', args.pptxPath);
-  } else if (args.action === 'comments_apply') {
-    cliArgs.push('comments', 'apply');
-    pushOpt(cliArgs, '--in', args.pptxPath);
-    pushOpt(cliArgs, '--spec', effectiveSpecPath);
-    pushOpt(cliArgs, '--out-spec', args.outSpecPath);
-  } else if (args.action === 'validate') {
-    cliArgs.push('validate');
-    pushOpt(cliArgs, '--in', args.pptxPath || args.outputPptx);
-    pushOpt(cliArgs, '--spec', effectiveSpecPath);
-    pushOpt(cliArgs, '--ledger', args.ledgerPath);
-  } else if (args.action === 'render') {
-    cliArgs.push('render');
-    pushOpt(cliArgs, '--in', args.pptxPath || args.outputPptx);
-    pushOpt(cliArgs, '--out', args.renderDir || args.outputDir || 'renders');
-  } else if (args.action === 'science_asset') {
-    cliArgs.push('asset', 'science');
-    pushOpt(cliArgs, '--template', args.templateId);
-    pushOpt(cliArgs, '--prompt', args.prompt);
-    pushOpt(cliArgs, '--out', args.outputDir || 'assets/science');
-  } else {
-    throw Error('Unsupported autoslide_deck action: ' + args.action);
-  }
-
-  const finalizeAutoslideOut = async (execOut) => {
-    if (execOut.exitCode !== 0 || execOut.timedOut) return {};
-    let parsedPayload = null;
-    try { parsedPayload = JSON.parse(execOut.stdout); } catch {}
-    const renderedSlideMedia = [];
-    const rawPngs = Array.isArray(parsedPayload?.rendered_slide_pngs) ? parsedPayload.rendered_slide_pngs : [];
-    for (const p of rawPngs.slice(0, 12)) {
-      if (typeof p !== 'string') continue;
-      const absP = path.isAbsolute(p) ? p : path.resolve(callRoot, p);
-      const relP = path.relative(callRoot, absP).replaceAll('\\', '/');
-      if (!relP || relP.startsWith('..') || path.isAbsolute(relP)) continue;
-      const safeP = await jailedPath(callRoot, relP, false).catch(() => null);
-      if (!safeP) continue;
-      const st = await fs.stat(safeP).catch(() => null);
-      if (st?.isFile() && st.size > 0 && st.size <= 16 * 1024 * 1024) {
-        const buf = st.size <= 4 * 1024 * 1024 ? await fs.readFile(safeP).catch(() => null) : null;
-        const rec = await recordRecentMedia({ path: relP, filename: safeP, workspace: entry.workspace, mimeType: 'image/png', size: st.size, dataBuf: buf, tool: 'autoslide_deck' });
-        if (rec) renderedSlideMedia.push({ path: relP, workspace: entry.workspace, localMedia: rec.localMedia, scopedMedia: rec.scopedMedia, linkFreeMedia: rec.linkFreeMedia });
-      }
-    }
-    if (['init_sample', 'ingest', 'plan', 'draft', 'comments_apply', 'build', 'render', 'science_asset'].includes(args.action)) {
-      markMemoryDirty();
-      void autoindexWorkspace(callRoot);
-    }
-    return {
-      parsedResult: parsedPayload,
-      ...(renderedSlideMedia.length ? { renderedSlideMedia, mediaDisplayNotice: `MANDATORY INLINE DISPLAY & VISUAL INSPECTION: Inspect rendered slide PNGs via read_file + visual_eval and include ${renderedSlideMedia.map((m) => m.scopedMedia || m.linkFreeMedia).join(' ')} in your response.` } : {})
-    };
-  };
-
-  const rawOut = await launchHeadless(
-    { executable: 'autoslide-cli', args: cliArgs, workspace: args.workspace, background: args.background, syncWaitMs: args.syncWaitMs, timeoutMs: args.timeoutMs ?? 300000 },
-    { root: callRoot, workspace: entry.workspace, callId: entry.id, tool: name },
-    signal,
-    { skipApproval: alreadyApproved || ['guide', 'validate', 'comments_inspect'].includes(args.action), onSettle: (out) => finalizeAutoslideOut(out) }
-  );
-  if (rawOut.jobId) return text(rawOut);
-  if (rawOut.exitCode !== 0 || rawOut.timedOut) return { ...text(compressExecObservation(rawOut)), isError: true };
-  const extra = await finalizeAutoslideOut(rawOut);
-  return text({
-    ok: true,
-    action: args.action,
-    executable: 'autoslide-cli',
-    result: extra.parsedResult ?? rawOut.stdout,
-    ...(extra.renderedSlideMedia ? { renderedSlideMedia: extra.renderedSlideMedia, mediaDisplayNotice: extra.mediaDisplayNotice } : {})
-  });
 }
 
 export function createMcpResourceCatalog({
@@ -673,28 +319,17 @@ export function createBridgeAnnotationAndPeerSync({
       annotations: cleanAnns
     };
     const jsonText = JSON.stringify(specObj, null, 2) + '\n';
-    const mdText = mdRelPath
-      ? (isDocLike
-          ? buildDocumentReviewMarkdown({
-              sourcePath: sourcePath || stemRaw,
-              workspace: effectiveWs,
-              mediaKind,
-              createdAt: createdIso,
-              overallComment,
-              annotations: cleanAnns,
-              markdownPath: mdRelPath,
-              annotationsJsonPath: jsonRelPath
-            })
-          : buildAudioReviewMarkdown({
-              sourcePath: sourcePath || stemRaw,
-              workspace: effectiveWs,
-              createdAt: createdIso,
-              durationSec,
-              overallComment,
-              annotations: cleanAnns,
-              markdownPath: mdRelPath,
-              annotationsJsonPath: jsonRelPath
-            }))
+    const mdText = (mdRelPath && isDocLike)
+      ? buildDocumentReviewMarkdown({
+          sourcePath: sourcePath || stemRaw,
+          workspace: effectiveWs,
+          mediaKind,
+          createdAt: createdIso,
+          overallComment,
+          annotations: cleanAnns,
+          markdownPath: mdRelPath,
+          annotationsJsonPath: jsonRelPath
+        })
       : '';
     const jsonDest = await jailedPath(targetRoot, jsonRelPath, true);
     await fs.mkdir(path.dirname(jsonDest), { recursive: true });
@@ -711,26 +346,7 @@ export function createBridgeAnnotationAndPeerSync({
     }
     await fs.writeFile(jsonDest, jsonText, 'utf8');
 
-    let peerSynced = false;
-    const shouldSyncPeer = Boolean(payload.peerNode || (reqWs && !hasLocalWs));
-    if (shouldSyncPeer) {
-      const peerCfgCandidate = peerConfigPath || (!process.env.NODE_TEST_CONTEXT ? path.join(installation, '.agents', 'dibridge.json') : '');
-      if (peerCfgCandidate && fsSync.existsSync(peerCfgCandidate)) {
-        try {
-          const { callPeerMcp } = await import('../../dibridge.mjs');
-          const peerFiles = [
-            ...(imgBuf && pngRelPath ? [{ path: pngRelPath, content: rawB64, encoding: 'base64' }] : []),
-            ...(mdRelPath ? [{ path: mdRelPath, content: mdText, encoding: 'utf8' }] : []),
-            { path: jsonRelPath, content: jsonText, encoding: 'utf8' }
-          ];
-          const peerRes = await callPeerMcp('batch_action', {
-            workspace: effectiveWs,
-            files: peerFiles
-          }, 30000, { extraHeaders: { 'X-Bridge-Peer-Forward': '1' }, peerConfigPath: peerCfgCandidate });
-          peerSynced = Boolean(peerRes?.ok && !peerRes?.raw?.result?.isError);
-        } catch {}
-      }
-    }
+    const peerSynced = false;
 
     const rec = (imgBuf && pngRelPath && pngDest)
       ? await recordRecentMedia({
@@ -745,18 +361,7 @@ export function createBridgeAnnotationAndPeerSync({
       : null;
 
     let feedbackPrompt;
-    if (mediaKind === 'audio') {
-      feedbackPrompt = buildAudioFeedbackPrompt({
-        sourcePath: sourcePath || stemRaw,
-        workspace: effectiveWs,
-        durationSec,
-        markdownPath: mdRelPath,
-        annotationsJsonPath: jsonRelPath,
-        annotatedImagePath: pngRelPath,
-        overallComment,
-        annotations: cleanAnns
-      });
-    } else if (isDocLike) {
+    if (isDocLike) {
       const docLines = [
         `User reviewed ${mediaKind.toUpperCase()} "${sourcePath || stemRaw}" (workspace: "${effectiveWs}") with ${cleanAnns.length} annotation${cleanAnns.length === 1 ? '' : 's'}:`,
         ...(mdRelPath ? [`- Review specification Markdown: \`${mdRelPath}\``] : []),
@@ -1127,7 +732,7 @@ export async function handleBridgeStudioAndMediaHttp({
   ensureBrowserPlayableMp4,
   streamMediaResponse
 }) {
-  const ALLOWED_STUDIO_VENDOR = new Set(['three-studio.bundle.js', 'audacity-waveform-math.js', 'audacity-canvas-painter.js', 'audacity-selector-bar.js', 'audacity-edit-widget.js']);
+  const ALLOWED_STUDIO_VENDOR = new Set(['three-studio.bundle.js']);
   if (pathname.startsWith('/vendor/') && ALLOWED_STUDIO_VENDOR.has(pathname.slice(8)) && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
       const bundleName = pathname.slice(8);
