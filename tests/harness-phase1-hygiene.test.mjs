@@ -175,3 +175,19 @@ test('Phase 1 end-to-end: bridge heals stringified dsh_exec args, emits loop rem
   assert.equal(unitSpill.totalLines, 3);
   assert.equal(unitSpill.nextSlice.end_line, 3);
 });
+
+test('read_file single-path respects explicit max_chars on huge single-line JSON/log files', async (t) => {
+  const { root, bridge } = await makeFixture(t);
+  const giantLine = JSON.stringify({ payload: 'Z'.repeat(25000) });
+  await fs.writeFile(path.join(root, 'single-line.log'), giantLine, 'utf8');
+
+  const sliced = await bridge.call('read_file', { path: 'single-line.log', start_line: 1, end_line: 20, max_chars: 600 });
+  const slicedTxt = sliced.content[0].text;
+  assert.ok(slicedTxt.length < 900, `expected bounded output < 900 chars, got ${slicedTxt.length}`);
+  assert.match(slicedTxt, /Truncated at 600\//);
+
+  const wholeCapped = await bridge.call('read_file', { path: 'single-line.log', max_chars: 500 });
+  const wholeTxt = wholeCapped.content[0].text;
+  assert.ok(wholeTxt.length < 750, `expected bounded output < 750 chars, got ${wholeTxt.length}`);
+  assert.match(wholeTxt, /Truncated at 500\//);
+});

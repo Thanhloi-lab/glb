@@ -285,6 +285,9 @@ export async function handleFsTools(name, args, ctx) {
         b64Data: b64, dataTruncated: stat.size > 45000
       });
     }
+    const explicitCap = Number.isSafeInteger(args.max_chars)
+      ? Math.max(1, Math.min(args.max_chars, 64000))
+      : (Number.isSafeInteger(args.max_total_chars) ? Math.max(1, Math.min(args.max_total_chars, 64000)) : 64000);
     if (args.start_line !== undefined || args.end_line !== undefined) {
       const lines = decoded.split(/\r?\n/);
       const total = lines.length;
@@ -293,9 +296,9 @@ export async function handleFsTools(name, args, ctx) {
       if (start > total) return text(`[File ${args.path} has only ${total} lines (requested start_line: ${start})]`);
       const slice = lines.slice(start - 1, end);
       const numbered = slice.map((line, idx) => `${start + idx} | ${line}`).join('\n');
-      return text(`Lines ${start}-${end} of ${total} in ${args.path}:\n${numbered.slice(0, 64000)}${numbered.length > 64000 ? '\n[Truncated; request a smaller line slice]' : ''}`);
+      return text(`Lines ${start}-${end} of ${total} in ${args.path}:\n${numbered.slice(0, explicitCap)}${numbered.length > explicitCap ? `\n[Truncated at ${explicitCap}/${numbered.length} chars; request a smaller line slice or higher max_chars]` : ''}`);
     }
-    return text(decoded.length > 64000 ? decoded.slice(0, 64000) + '\n[Truncated; request start_line/end_line for the remaining content]' : decoded);
+    return text(decoded.length > explicitCap ? decoded.slice(0, explicitCap) + `\n[Truncated at ${explicitCap}/${decoded.length} chars; request start_line/end_line or higher max_chars]` : decoded);
   }
 
   if (name === 'write_file') {
