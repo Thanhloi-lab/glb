@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { createBridge } from '../bridge.mjs';
+import { createBridge, jailedPath, assertNoProtectedCredentialExecArgs } from '../bridge.mjs';
 import { startGui } from '../gui-server.mjs';
 import { redactHttpUrlForLog, studioAnnotateSig, studioGallerySig, assertHostExecPolicy } from '../src/security/http-guard.mjs';
 
@@ -195,4 +195,52 @@ test('mobile studio gallery: auto-discovers image, video, text/document, PDF & 3
     headers: { 'Accept-Encoding': 'gzip' }
   });
   assert.equal(vendorRes.status, 200);
+});
+
+test('credential guard: allows safe .env templates and JS .key properties while blocking real secrets', async (t) => {
+  const { root, bridge } = await makeFixture(t);
+
+  // jailedPath allows safe env templates, blocks real .env / .key / .pem files
+  assert.equal(await jailedPath(root, '.env.example'), path.join(root, '.env.example'));
+  assert.equal(await jailedPath(root, '.env.prod.example'), path.join(root, '.env.prod.example'));
+  assert.equal(await jailedPath(root, 'apps/api/.env.sample'), path.join(root, 'apps', 'api', '.env.sample'));
+  await assert.rejects(() => jailedPath(root, '.env'), /Protected file/);
+  await assert.rejects(() => jailedPath(root, '.env.local'), /Protected file/);
+  await assert.rejects(() => jailedPath(root, '.env.secret'), /Protected file/);
+  await assert.rejects(() => jailedPath(root, '.env.example.local'), /Protected file/);
+  await assert.rejects(() => jailedPath(root, '.env/foo.example'), /Protected file/);
+  await assert.rejects(() => jailedPath(root, 'prod.env'), /Protected file/);
+  await assert.rejects(() => jailedPath(root, 'server.key'), /Protected file/);
+
+  // assertNoProtectedCredentialExecArgs allows JS property .key & .env templates in inline node -e
+  assert.doesNotThrow(() => assertNoProtectedCredentialExecArgs(process.execPath, [
+    '-e',
+    'const k = item.key; if (e.key === "Escape") console.log(".env.example", ".env.prod.example", process.env.PORT);'
+  ]));
+  // Blocks real .env, .bridge, and quoted/path .key or .pem/.kdbx files
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync(".env")']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync(".env.example"); fs.readFileSync(".env.local")']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync("server.key")']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync("./certs/tls.key")']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync(`${dir}/app.key`)']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync("vault.kdbx")']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['-e', 'fs.readFileSync(".bridge/secret")']), /Protected credential path denied/);
+  assert.throws(() => assertNoProtectedCredentialExecArgs(process.execPath, ['script.mjs', 'server.key']), /Protected credential path denied/);
+
+  // End-to-end dsh_exec through bridge
+  const okRes = decodeMcp(await bridge.call('dsh_exec', {
+    executable: 'node',
+    args: ['-e', 'const opt = { key: "fairplay" }; console.log(opt.key, ".env.example");']
+  }));
+  assert.equal(okRes.exitCode, 0);
+  assert.match(okRes.stdout, /fairplay \.env\.example/);
+
+  await assert.rejects(
+    () => bridge.call('dsh_exec', { executable: 'node', args: ['-e', 'console.log(".env.production")'] }),
+    /Protected credential path denied/
+  );
+  await assert.rejects(
+    () => bridge.call('dsh_exec', { executable: 'node', args: ['-e', 'console.log("private.key")'] }),
+    /Protected credential path denied/
+  );
 });

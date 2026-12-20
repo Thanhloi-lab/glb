@@ -50,7 +50,7 @@ import {
 } from './src/mesh/switchyard-router.mjs';
 export { approveSafely } from './src/security/approval.mjs';
 
-import { pinWorkspaceRootIdentity, cachedRootRealpath, clearRootRealpathCache, isSensitiveInternalMediaPath, stripDangerousProtoKeys, jailedPath } from './src/bridge/bridge-fs.mjs';
+import { pinWorkspaceRootIdentity, cachedRootRealpath, clearRootRealpathCache, isSensitiveInternalMediaPath, isSafeEnvTemplateName, assertNoProtectedCredentialExecArgs, stripDangerousProtoKeys, jailedPath } from './src/bridge/bridge-fs.mjs';
 import { text, browserLoopInstructions, budgetInstructions, agentInstructions, describeTool, stripCloudFooter, tool, str, workspaceSchema, cloudSchema, cloudTool, batchReadLimits, batchReadProperties, readAnno, writeAnno, cmdAnno, isValidWorkspaceName, systemWorkspaces, workspaceNames, blenderExecutable, userLocalAppData, userRoamingAppData, defaultCodexExecutable, defaultAgyExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, resolveExecutable, blockedHostBinaries, assertAllowedHostExecutable, memoryConstitutionSchema, memoryTaskSchema, memoryPdcaSchema, validateMemoryValue, tools } from './src/bridge/bridge-schemas.mjs';
 import { executeWorkspaceBootstrap } from './src/bridge/bridge-bootstrap.mjs';
 import { parseHttpRange, findSystemFfmpegBin, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive, createBridgeMediaSubsystem } from './src/bridge/bridge-media.mjs';
@@ -69,7 +69,7 @@ import { handleMemoryTaskTools } from './src/bridge/handlers/memory-task-handler
 import { handleBatchAction } from './src/bridge/handlers/batch-handler.mjs';
 import { closePtcIsolatePool, runBridgeDshPtcCall } from './src/infra/dsh-power.mjs';
 import { compactTelemetryForReadPayload, getQuickImageTelemetry, loadMediaMounts, registerReadOnlyMediaMount, removeReadOnlyMediaMount, renderPrecisionImageView, resolveVisionStateDir, runVisionOperation, shutdownVisionWorker } from './src/eval/vision-engine.mjs';
-export { pinWorkspaceRootIdentity, clearRootRealpathCache, isSensitiveInternalMediaPath, jailedPath, cloudSchema, isValidWorkspaceName, systemWorkspaces, blenderExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, tools, parseHttpRange, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive };
+export { pinWorkspaceRootIdentity, clearRootRealpathCache, isSensitiveInternalMediaPath, isSafeEnvTemplateName, assertNoProtectedCredentialExecArgs, jailedPath, cloudSchema, isValidWorkspaceName, systemWorkspaces, blenderExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, tools, parseHttpRange, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive };
 
 export async function createBridge({root,secret,approval=nativeApproval,approvalPolicy:initialApprovalPolicy,approvalTimeout=120000,runner,subagentLauncher=null,home=process.env.DSH_HOME,workspaces:configuredWorkspaces,followUpIntervalMs=Number(process.env.BRIDGE_FOLLOW_UP_INTERVAL_MS??1200000),followUpPolicy=process.env.BRIDGE_FOLLOW_UP_POLICY??'advisory',jevGate=process.env.JEV_GATE_MODE??'auto',jevNotaryUrl=DEFAULT_NOTARY_URL,jevVaultDir=null,peerConfigPath=null,_allowTestJevOrigin=false,now=Date.now}={}) {
   if(!root||!secret||!/^[a-f0-9]{64}$/i.test(secret)) throw Error('WORKSPACE_ROOT and a 256-bit hex BRIDGE_SECRET are required');
@@ -754,10 +754,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
     }
     if(!execStat.isFile())throw Error('Executable must be a file');
     const argv=args.args??[];
-    for(const a of argv){
-      if(typeof a!=='string'||a.includes('\0'))throw Error('Invalid executable argument');
-      if(/(?:^|[\s"'`=:\\/()[\]{},;])\.bridge(?:\.|\s|::[\w.$]+|[\s"'`\\/()[\]{},;]|$)/i.test(a)||/(?:^|[\s"'`=:\\/()[\]{},;])\.env(?:\.[\w.-]*|\s|::[\w.$]+|[\s"'`\\/()[\]{},;]|$)/i.test(a)||/\.(?:key|pem|pfx|p12|kdbx)(?:\.|\s|::[\w.$]+|[\s"'`()[\]{},;]|$)/i.test(a))throw Error('Protected credential path denied in dsh_exec arguments');
-    }
+    assertNoProtectedCredentialExecArgs(executable,argv);
     const isVerifiedSubagentExec=capabilityToken===SUBAGENT_EXEC_TOKEN&&Number.isInteger(args.promptArgIndex)&&args.promptArgIndex>=0&&args.promptArgIndex<argv.length;
     const jevCheckArgv=isVerifiedSubagentExec?argv.filter((_,idx)=>idx!==args.promptArgIndex):argv;
     assertNoJevTamperInExec(executable,jevCheckArgv);

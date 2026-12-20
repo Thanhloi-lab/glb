@@ -71,14 +71,53 @@ export function stripDangerousProtoKeys(val, depth = 0) {
   return out;
 }
 
+const SAFE_ENV_TEMPLATE_RE = /^\.env(?:\.[a-z0-9_-]+)*\.(?:example|sample|template|dist)$/i;
+const INLINE_CODE_EXEC_RE = /^(?:node|python|python3|py)(?:\.exe)?$/i;
+const INLINE_CODE_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-c']);
+
+export function isSafeEnvTemplateName(name) {
+  return typeof name === 'string' && SAFE_ENV_TEMPLATE_RE.test(name.trim());
+}
+
+export function assertNoProtectedCredentialExecArgs(executable, argv = []) {
+  const execBase = path.basename(String(executable || '')).toLowerCase();
+  const isInlineCapable = INLINE_CODE_EXEC_RE.test(execBase);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (typeof a !== 'string' || a.includes('\0')) throw Error('Invalid executable argument');
+    if (/(?:^|[\s"'`=:\\/()[\]{},;])\.bridge(?:\.|\s|::[\w.$]+|[\s"'`\\/()[\]{},;]|$)/i.test(a)) {
+      throw Error('Protected credential path denied in dsh_exec arguments');
+    }
+    if (/\.(?:pem|pfx|p12|kdbx)(?:\.|\s|::[\w.$]+|[\s"'`()[\]{},;]|$)/i.test(a)) {
+      throw Error('Protected credential path denied in dsh_exec arguments');
+    }
+    const envRe = /(?:^|[\s"'`=:\\/()[\]{},;])(\.env(?:\.[\w.-]*)?)(?=\s|::[\w.$]+|[\s"'`\\/()[\]{},;]|$)/gi;
+    for (const m of a.matchAll(envRe)) {
+      if (!isSafeEnvTemplateName(m[1])) {
+        throw Error('Protected credential path denied in dsh_exec arguments');
+      }
+    }
+    const prevFlag = i > 0 && typeof argv[i - 1] === 'string' ? argv[i - 1].trim().toLowerCase() : '';
+    const isInlineCodeArg = isInlineCapable && INLINE_CODE_FLAGS.has(prevFlag);
+    if (isInlineCodeArg) {
+      if (/(?:['"`\\/][^'"`\s;(){}]*)\.key(?:\.[\w.-]*|::[\w.$]+|['"`\s;,)}\]]|$)/i.test(a)) {
+        throw Error('Protected credential path denied in dsh_exec arguments');
+      }
+    } else if (/\.key(?:\.|\s|::[\w.$]+|[\s"'`()[\]{},;]|$)/i.test(a)) {
+      throw Error('Protected credential path denied in dsh_exec arguments');
+    }
+  }
+}
+
 export async function jailedPath(root, input = '.', write = false) {
   if (typeof input !== 'string' || !input || path.isAbsolute(input) || path.win32.isAbsolute(input) || /[:\x00\uE000-\uF8FF]/.test(input)) {
     throw Error('Path denied');
   }
-  if (/\.(key|pem|pfx|p12|kdbx)$/i.test(input) || /\.env(?:\.|$)/i.test(input) || /(?:notary_seed\.dpapi|dpapi-vault\.json)$/i.test(input) || /(?:^|[\\/])dibridge\.json$/i.test(input)) {
+  const parts = input.split(/[\\/]/);
+  const hasProtectedEnvSegment = parts.some((seg) => /\.env(?:\.|$)/i.test(seg) && !isSafeEnvTemplateName(seg));
+  if (/\.(key|pem|pfx|p12|kdbx)$/i.test(input) || hasProtectedEnvSegment || /(?:notary_seed\.dpapi|dpapi-vault\.json)$/i.test(input) || /(?:^|[\\/])dibridge\.json$/i.test(input)) {
     throw Error('Protected file');
   }
-  const parts = input.split(/[\\/]/);
   if (process.platform === 'win32' && parts.some((p) => p.includes('~'))) throw Error('Short-name aliases denied');
   if (parts.some((p) => p === '..' || (/[. ]$/.test(p) && p !== '.') || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(p))) {
     throw Error('Path denied');
