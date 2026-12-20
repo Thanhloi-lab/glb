@@ -100,6 +100,16 @@ test('gemini compliance: instructions and descriptions contain no Terms of Servi
     assert.equal(subagentTool.description.includes('--dangerously-skip-permissions'), false);
     assert.equal(subagentTool.description.includes('claude-sonnet'), false);
     assert.equal(subagentTool.description.includes('gpt-6'), false);
+
+    // Verify Level 3 core vs full tool profiles both pass schema compatibility and core stays <= 6000 tokens
+    const coreTools = await bridge.getTools({ profile: 'core' });
+    const fullTools = await bridge.getTools({ profile: 'full' });
+    assert.ok(coreTools.length < fullTools.length, 'core profile should expose fewer tools than full profile');
+    assert.ok(coreTools.some(t => t.name === 'subagent_exec'), 'core profile must preserve subagent_exec');
+    assert.ok(coreTools.some(t => t.name === 'media_vision'), 'core profile must preserve media_vision');
+    assert.ok(coreTools.some(t => t.name === 'dsh_exec'), 'core profile must preserve dsh_exec');
+    const coreBytes = coreTools.reduce((s, t) => s + JSON.stringify({ name: t.name, description: t.description, inputSchema: t.inputSchema }).length, 0);
+    assert.ok(coreBytes <= 24000, `core profile schema (${coreBytes} B) must stay <= 24000 B (~6000 tokens)`);
   } finally {
     await bridge.close?.();
   }

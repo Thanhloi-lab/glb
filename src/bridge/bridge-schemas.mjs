@@ -303,22 +303,12 @@ export const tools=[
     rollbackOnFailure:{type:'boolean'},
     enforceStructuralGuard:{type:'boolean'},
     verifyEdits:{type:'boolean'},
-    syncToPeers:{type:'boolean'},
-    peerVerifyExec:{
-      type:'object',
-      properties:{
-        executable:str,
-        args:{type:'array',items:str,maxItems:128},
-        cwd:str,
-        timeoutMs:{type:'integer',minimum:500,maximum:120000}
-      }
-    },
     idempotencyKey:{type:'string',minLength:8,maxLength:128,description:'Reuse the same key when retrying after a dropped connection: the server attaches to the in-flight run or replays the cached outcome instead of re-executing side effects.'},
     workspace:workspaceSchema,
     reads:{type:'object',properties:batchReadProperties},
     searches:{
       type:'array',
-      items:{type:'object',properties:{query:str,symbol:str,path:str,paths:{type:'array',items:str,maxItems:64},glob:str,dir:str,outline:str,skill:str,context_pack:str,task_pack:str,repo_map:{type:'boolean'},blast_radius:str,call_graph:str,dead_code:{type:'boolean'},code_audit:{type:'string',enum:['fast','full','diff','defend','verify','jev','jev_verify']},confidence:{type:'integer',minimum:0,maximum:100},ast_pattern:str,trim_pack:str,clone_detect:{type:'boolean'},knowledge_graph:{type:'boolean'},graphify:str,visual_eval:str,visual_category:{type:'string',enum:['auto','interface','photo','design','android']},vision:{type:'string',enum:['inspect','contact_sheet','compare','curate_plan','curate_apply','curate_undo','mount_list','mount_add','mount_remove']},categories:{type:'array',items:str,maxItems:32},ocr:{type:'boolean'},decisionVerify:{type:'boolean'},autoEscalateDecision:{type:'boolean'},grid:{type:'string',enum:['2x2','3x3','4x4','5x5']},offset:{type:'integer',minimum:0,maximum:10000},planId:str,journalId:str,mode:{type:'string',enum:['copy','xmp_sidecar','move','hardlink']},outputDir:str,outputWorkspace:workspaceSchema,mountName:str,mountPath:str,personaloop:str,persona:str,profession:str,tier:str,goal:str,seed:{type:'integer',minimum:0,maximum:2147483647},steps:{type:'integer',minimum:1,maximum:60},browser:str,actions:{type:'array',items:{type:'object',properties:{type:str,action:str,selector:str,value:str,text:str,expression:str,ms:{type:'integer'}}}},lang:str,limit:{type:'integer',minimum:1,maximum:32000}}},
+      items:{type:'object',properties:{query:str,symbol:str,path:str,paths:{type:'array',items:str,maxItems:64},glob:str,dir:str,outline:str,skill:str,context_pack:str,task_pack:str,repo_map:{type:'boolean'},blast_radius:str,call_graph:str,dead_code:{type:'boolean'},code_audit:{type:'string',enum:['fast','full','diff','defend','verify','jev','jev_verify']},confidence:{type:'integer',minimum:0,maximum:100},ast_pattern:str,trim_pack:str,clone_detect:{type:'boolean'},knowledge_graph:{type:'boolean'},graphify:str,visual_eval:str,visual_category:{type:'string',enum:['auto','interface','photo','design']},vision:{type:'string',enum:['inspect','contact_sheet','compare','curate_plan','curate_apply','curate_undo','mount_list','mount_add','mount_remove']},categories:{type:'array',items:str,maxItems:32},ocr:{type:'boolean'},decisionVerify:{type:'boolean'},autoEscalateDecision:{type:'boolean'},grid:{type:'string',enum:['2x2','3x3','4x4','5x5']},offset:{type:'integer',minimum:0,maximum:10000},planId:str,journalId:str,mode:{type:'string',enum:['copy','xmp_sidecar','move','hardlink']},outputDir:str,outputWorkspace:workspaceSchema,mountName:str,mountPath:str,goal:str,browser:str,actions:{type:'array',items:{type:'object',properties:{type:str,action:str,selector:str,value:str,text:str,expression:str,ms:{type:'integer'}}}},lang:str,limit:{type:'integer',minimum:1,maximum:32000}}},
       maxItems:16
     },
     files:{
@@ -397,26 +387,6 @@ export const tools=[
         limit:{type:'integer',minimum:1,maximum:20}
       }
     },
-    mesh_dispatch:{
-      type:'object',
-      properties:{
-        action:{type:'string',enum:['telemetry','route','exec','apk_qa_matrix','test_matrix','parallel_test_matrix','dsh_ptc']},
-        prefer:{type:'string',enum:['auto','gpu','cpu','ram','adb','local','peer','both_pcs','both_phones']},
-        workload:str,
-        minVramMb:{type:'integer',minimum:0,maximum:131072},
-        minRamMb:{type:'integer',minimum:0,maximum:524288},
-        executable:str,
-        args:{type:'array',items:str,maxItems:128},
-        cwd:str,
-        program:str,
-        format:{type:'string',enum:['function-body','script']},
-        readOnly:{type:'boolean'},
-        maxCalls:{type:'integer',minimum:1,maximum:256},
-        stageFiles:{type:'array',items:str,maxItems:64},testFiles:{type:'array',items:str,maxItems:256},pullOutputs:{type:'array',items:str,maxItems:64},apkPath:str,
-        packageName:str,
-        launch:{type:'boolean'}
-      }
-    },
     dsh_ptc:{
       type:'object',
       properties:{
@@ -484,26 +454,6 @@ export const tools=[
         staticReview:{type:'boolean'}
       }
     },
-    watchdog:{
-      type:'object',
-      properties:{
-        action:{type:'string',enum:['register','list','remove','check_now','push_alert','events','resume']},
-        id:str,
-        kind:{type:'string',enum:['http_port','gpu_thermal','build_artifact']},
-        targetUrl:str,
-        watchPath:str,
-        minSizeBytes:{type:'integer',minimum:1,maximum:2147483647},
-        maxTempC:{type:'integer',minimum:40,maximum:105},
-        intervalMs:{type:'integer',minimum:2000,maximum:3600000},
-        restartExecutable:str,
-        restartArgs:{type:'array',items:str,maxItems:64},
-        notifyPhones:{type:'array',items:{type:'string',enum:['s22','note']},maxItems:2},
-        allowPeerRelay:{type:'boolean'},
-        autoStreamToPhones:{type:'boolean'},
-        title:str,
-        message:str
-      }
-    },
     economizer:{
       type:'object',
       properties:{
@@ -511,20 +461,8 @@ export const tools=[
         tools:{type:'array',items:str,maxItems:32},
         forceQuiet:{type:'boolean'},
         promote:{type:'boolean'},
-        syncPeer:{type:'boolean'},
         minConfidence:{type:'number',minimum:0.3,maximum:0.95},
         minClusterSize:{type:'integer',minimum:1,maximum:10}
-      }
-    },
-    routing:{
-      type:'object',
-      properties:{
-        action:{type:'string',enum:['stats','decide','reset_hold']},
-        prompt:str,
-        files:{type:'array',items:str,maxItems:32},
-        picker:{type:'string',enum:['efficient_first','capable_first']},
-        confidenceThreshold:{type:'number',minimum:0.05,maximum:0.95},
-        capableHoldTurns:{type:'integer',minimum:0,maximum:10}
       }
     },
     shared_progress:{

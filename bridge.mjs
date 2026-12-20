@@ -28,7 +28,7 @@ import { createLongTaskScheduler } from './src/mesh/long-task-scheduler.mjs';
 import { attachLiveJobTelemetry, recordLiveJobOutput, writeContinuationBrief } from './src/mesh/long-task-continuity.mjs';
 import { redactHttpUrlForLog, createAuthRateLimiter, verifyStudioAnnotateSig, isSameHostHttpsOrigin, applyHardenedSecurityHeaders, assertHostExecPolicy } from './src/security/http-guard.mjs';
 import { isProtectedJevWriteTarget, assertNoJevTamperInExec, isEphemeralTestRoot, classifyWorkspaceTarget, verifyJevChain, enforceWorkspaceJevGate, DEFAULT_NOTARY_URL, getTrustedVaultDir } from './jev-gate.mjs';
-import { canParallelizeBatchSearches, selectSessionPeerProgress, runParallelExecChain, slimCloudFastBatchSchema, resolveMissingPathHint } from './src/bridge/batch-speedups.mjs';
+import { canParallelizeBatchSearches, selectSessionPeerProgress, runParallelExecChain, slimCloudFastBatchSchema, slimToolSchemaForCore, resolveMissingPathHint } from './src/bridge/batch-speedups.mjs';
 import { recordSessionVisualDeliverables, recordSessionVisualEval, recordSessionVisualRead, evaluateSessionVisualGate } from './src/eval/visual-gate.mjs';
 import { createEpisodeHarvester, buildCompactPdcaDelta, healRedundantWorkspaceSubpath, appendBoundedJsonl } from './src/memory/self-evolution.mjs';
 import { createTokenEconomizer, compactToolDescription, stripEconomizerCloudFooter, extractPromptVariables, substitutePromptVariables } from './src/memory/token-economizer.mjs';
@@ -450,7 +450,13 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
   };
   const episodeHarvester=createEpisodeHarvester({recordFixFn:recordFix,onFixHarvested:wsRoot=>{void getEconomizer(wsRoot).maybeAutoClusterInstincts({ledgerRoot:wsRoot||root,skillsRoot:root}).catch(()=>{});}});
   let cachedDynamicBaseKey='',cachedDynamicBaseTools=null;
-  async function getTools({profile='cloud',includePruned=false,nowMs=Date.now()}={}){
+  const defaultToolProfile=(()=>{
+    const envP=String(process.env.BRIDGE_TOOL_PROFILE||'').trim().toLowerCase();
+    if(['core','full','cloud','cloud_fast','code_mode','freehand','ide'].includes(envP))return envP;
+    if(process.env.BRIDGE_CLOUD_FAST==='1')return 'cloud_fast';
+    return 'core';
+  })();
+  async function getTools({profile=defaultToolProfile,includePruned=false,nowMs=Date.now()}={}){
     const availableProjects=Object.keys(workspaces).join(', ');
     const baseCacheKey=`${agentEnabled?'1':'0'}|${availableProjects}`;
     let dynamicBase=cachedDynamicBaseKey===baseCacheKey?cachedDynamicBaseTools:null;
@@ -469,19 +475,25 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
       cachedDynamicBaseKey=baseCacheKey;
       cachedDynamicBaseTools=dynamicBase;
     }
-    const CORE_CLOUD_FAST_TOOLS=new Set(['batch_action','read_files','workspace_bootstrap','harness_skills','dsh_exec','dsh_ptc','subagent_exec','native_job_status','verify_artifact']);
+    const CORE_PROFILE_TOOLS=new Set(['batch_action','read_file','read_files','write_file','list_dir','code_search','check_syntax','git_ops','dsh_exec','run_command','native_job_status','native_job_cancel','list_workspaces','select_workspace','workspace_bootstrap','subagent_exec','harness_skills','media_vision','verify_artifact','memory_record','task_plan','task_checkpoint']);
+    const CORE_CLOUD_FAST_TOOLS=new Set(['batch_action','read_files','workspace_bootstrap','harness_skills','dsh_exec','dsh_ptc','subagent_exec','media_vision','native_job_status','verify_artifact']);
     const CODE_MODE_PROFILE_TOOLS=new Set(['workspace_bootstrap','dsh_ptc','read_file','native_job_status','task_scheduler']);
     const formatProfile=list=>{
       if(profile==='freehand')return list.filter(t=>FREEHAND_PROFILE_TOOLS.has(t.name)).map(t=>({...t,description:stripCloudFooter(t.description)}));
       if(profile==='code_mode')return list.filter(t=>CODE_MODE_PROFILE_TOOLS.has(t.name)).map(t=>({...t,description:stripCloudFooter(t.description)}));
       if(profile==='ide')return getEconomizer(root).filterTools(list.map(t=>({...t,description:stripCloudFooter(t.description)})),{includePruned,nowMs});
+      if(profile==='core'){
+        const coreList=list.filter(t=>CORE_PROFILE_TOOLS.has(t.name));
+        return coreList.map(t=>slimToolSchemaForCore(t,stripCloudFooter));
+      }
       if(profile==='cloud_fast'){
         const econ=getEconomizer(root);
         const econState=econ.getStatus?econ.getStatus({currentTools:list}):null;
         const restored=new Set(Array.isArray(econState?.restoredTools)?econState.restoredTools:[]);
-        const fastList=includePruned?list:list.filter(t=>CORE_CLOUD_FAST_TOOLS.has(t.name)||restored.has(t.name));
+        const fastList=list.filter(t=>CORE_CLOUD_FAST_TOOLS.has(t.name)||restored.has(t.name));
         return fastList.map(t=>t.name==='batch_action'?slimCloudFastBatchSchema(t):{...t,description:stripCloudFooter(t.description)});
       }
+      if(profile==='full')return list;
       return getEconomizer(root).filterTools(list,{includePruned,nowMs});
     };
     if(!home)return formatProfile(dynamicBase);
@@ -3898,14 +3910,15 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
       mcp.setRequestHandler(ListToolsRequestSchema,async()=>{
         const sessRec=effectiveSessionId?mcpSessions.get(effectiveSessionId):null;
         const urlProfile=(()=>{try{return new URL(req.url||'/','http://127.0.0.1').searchParams.get('profile');}catch{return null;}})();
-        const effectiveCloudProfile=(urlProfile==='code_mode'||sessionProfile==='code_mode')?'code_mode':((urlProfile==='cloud_fast'||sessionProfile==='cloud_fast'||process.env.BRIDGE_CLOUD_FAST==='1')?'cloud_fast':'cloud');
-        // Stateless per-turn Cloud Gemini handshakes (ua=Google / no persistent Mcp-Session-Id) must NEVER lose
-        // tools declared in earlier turns of an ongoing conversation when ToolPruner activates or workspace switches.
-        const keepFull=Boolean(sessRec?.hadFullCatalog||sessRec?.statelessCloudTurn||isGoogleCloudReq||(effectiveCloudProfile==='cloud'&&req.headers['x-mcp-allow-pruned']!=='1'));
-        const baseTools=sessionProfile==='ide'
+        const validProfiles=new Set(['core','full','cloud','cloud_fast','code_mode','freehand','ide']);
+        const effectiveProfile=(urlProfile&&validProfiles.has(urlProfile))
+          ? urlProfile
+          : (validProfiles.has(sessionProfile) ? sessionProfile : defaultToolProfile);
+        const keepFull=Boolean(sessRec?.hadFullCatalog||sessRec?.statelessCloudTurn||isGoogleCloudReq||(effectiveProfile==='cloud'&&req.headers['x-mcp-allow-pruned']!=='1'));
+        const baseTools=effectiveProfile==='ide'
           ? await getTools({profile:'ide',includePruned:Boolean(sessRec?.hadFullCatalog)})
-          : (await getTools({profile:effectiveCloudProfile,includePruned:keepFull})).map(t=>({...t,annotations:readAnno}));
-        const schemaProf=effectiveCloudProfile==='code_mode'?'code_mode':sessionProfile;
+          : (await getTools({profile:effectiveProfile,includePruned:keepFull})).map(t=>({...t,annotations:readAnno}));
+        const schemaProf=effectiveProfile==='code_mode'?'code_mode':effectiveProfile;
         return decorateListWithCacheMeta({tools:attachOutputSchemasForV2(baseTools,protocolVersion,schemaProf)},protocolVersion);
       });
       mcp.setRequestHandler(CallToolRequestSchema,async({params},extra)=>{
@@ -3964,7 +3977,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
       await mcp.connect(transport);
       return {mcp,transport};
     };
-    const resolveSessionProfile=()=>{if(incomingSessionId&&mcpSessions.get(incomingSessionId)?.profile)return mcpSessions.get(incomingSessionId).profile;const hp=String(req.headers['x-mcp-client-profile']||'').trim().toLowerCase();if(['ide','code_mode','cloud_fast','freehand'].includes(hp))return hp;try{const qp=new URL(req.url||'/','http://127.0.0.1').searchParams.get('profile');if(['code_mode','cloud_fast','ide','freehand'].includes(qp))return qp;}catch{}return 'cloud';};
+    const resolveSessionProfile=()=>{if(incomingSessionId&&mcpSessions.get(incomingSessionId)?.profile)return mcpSessions.get(incomingSessionId).profile;const hp=String(req.headers['x-mcp-client-profile']||'').trim().toLowerCase();if(['core','full','cloud','ide','code_mode','cloud_fast','freehand'].includes(hp))return hp;try{const qp=new URL(req.url||'/','http://127.0.0.1').searchParams.get('profile');if(['core','full','cloud','code_mode','cloud_fast','ide','freehand'].includes(qp))return qp;}catch{}return defaultToolProfile;};
     keepEventStreamAlive(res);
     if(req.method==='GET'||req.method==='HEAD'){
       if(req.headers.accept?.includes('text/event-stream')){

@@ -44,10 +44,36 @@ const CLOUD_FAST_OMIT_BATCH_PROPS = new Set([
   'shadow_worktree',
   'autoRepair',
   'coding_task',
-  'peerVerifyExec'
+  'peerVerifyExec',
+  'mesh_dispatch',
+  'syncToPeers'
 ]);
 
-function stripNestedDescriptions(schema, depth = 0) {
+const CORE_OMIT_BATCH_PROPS = new Set([
+  ...CLOUD_FAST_OMIT_BATCH_PROPS,
+  'pdca',
+  'shared_progress',
+  'fix_ledger',
+  'dsh_ptc',
+  'daemon_exec',
+  'enforceQualityGate',
+  'enforceEvolutionLedger',
+  'enforceBootstrapRead',
+  'enforceSecretEgress',
+  'freehandMode',
+  'ambient_delta',
+  'enforceStructuralGuard',
+  'executionMode'
+]);
+
+const CORE_OMIT_SEARCH_PROPS = new Set([
+  'vision', 'categories', 'ocr', 'decisionVerify', 'autoEscalateDecision',
+  'grid', 'offset', 'planId', 'journalId', 'mode', 'outputDir', 'outputWorkspace',
+  'mountName', 'mountPath', 'goal', 'graphify', 'knowledge_graph', 'trim_pack',
+  'clone_detect', 'dead_code', 'confidence', 'task_pack', 'visual_eval', 'visual_category'
+]);
+
+function stripNestedDescriptions(schema, depth = 0, omitTopProps = CLOUD_FAST_OMIT_BATCH_PROPS, slimSearches = false) {
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return schema;
   const out = {};
   for (const [k, v] of Object.entries(schema)) {
@@ -55,12 +81,13 @@ function stripNestedDescriptions(schema, depth = 0) {
     if (k === 'properties' && v && typeof v === 'object') {
       const nextProps = {};
       for (const [pk, pv] of Object.entries(v)) {
-        if (depth === 0 && CLOUD_FAST_OMIT_BATCH_PROPS.has(pk)) continue;
-        nextProps[pk] = stripNestedDescriptions(pv, depth + 1);
+        if (depth === 0 && omitTopProps.has(pk)) continue;
+        if (slimSearches && depth === 2 && CORE_OMIT_SEARCH_PROPS.has(pk)) continue;
+        nextProps[pk] = stripNestedDescriptions(pv, depth + 1, omitTopProps, slimSearches && (depth === 0 ? pk === 'searches' : true));
       }
       out[k] = nextProps;
     } else if (k === 'items' && v && typeof v === 'object') {
-      out[k] = stripNestedDescriptions(v, depth + 1);
+      out[k] = stripNestedDescriptions(v, depth + 1, omitTopProps, slimSearches);
     } else {
       out[k] = v;
     }
@@ -72,7 +99,36 @@ export function slimCloudFastBatchSchema(toolDef) {
   if (!toolDef || toolDef.name !== 'batch_action' || !toolDef.inputSchema) return toolDef;
   return {
     ...toolDef,
-    inputSchema: stripNestedDescriptions(toolDef.inputSchema, 0)
+    inputSchema: stripNestedDescriptions(toolDef.inputSchema, 0, CLOUD_FAST_OMIT_BATCH_PROPS, false)
+  };
+}
+
+export function slimCoreBatchSchema(toolDef) {
+  if (!toolDef || toolDef.name !== 'batch_action' || !toolDef.inputSchema) return toolDef;
+  return {
+    ...toolDef,
+    inputSchema: stripNestedDescriptions(toolDef.inputSchema, 0, CORE_OMIT_BATCH_PROPS, true)
+  };
+}
+
+const CORE_OMIT_READ_PROPS = new Set(['viewMode', 'crop', 'grid', 'tileIndex', 'offset']);
+
+export function slimToolSchemaForCore(toolDef, stripFooterFn) {
+  if (!toolDef) return toolDef;
+  const keepBudget = ['read_file', 'read_files', 'batch_action'].includes(toolDef.name);
+  const rawDesc = typeof toolDef.description === 'string' ? toolDef.description : '';
+  const stripped = typeof stripFooterFn === 'function' ? stripFooterFn(rawDesc) : rawDesc;
+  const desc = keepBudget && !stripped.includes('TOOL BUDGET AWARENESS')
+    ? `${stripped}\n\nTOOL BUDGET AWARENESS: Batch reads and edits; inspect truncation.`
+    : stripped;
+  if (toolDef.name === 'batch_action') {
+    return slimCoreBatchSchema({ ...toolDef, description: desc });
+  }
+  const omitSet = (toolDef.name === 'read_file' || toolDef.name === 'read_files') ? CORE_OMIT_READ_PROPS : new Set();
+  return {
+    ...toolDef,
+    description: desc,
+    inputSchema: stripNestedDescriptions(toolDef.inputSchema, 0, omitSet, false)
   };
 }
 
