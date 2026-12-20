@@ -51,6 +51,7 @@ import {
 export { approveSafely } from './src/security/approval.mjs';
 
 import { pinWorkspaceRootIdentity, cachedRootRealpath, clearRootRealpathCache, isSensitiveInternalMediaPath, isSafeEnvTemplateName, assertNoProtectedCredentialExecArgs, stripDangerousProtoKeys, jailedPath } from './src/bridge/bridge-fs.mjs';
+import { healToolArguments, formatSchemaValidationError, createRepeatToolTracker, attachAdvisoryNotice, enrichSpillPayload } from './src/bridge/tool-hygiene.mjs';
 import { text, browserLoopInstructions, budgetInstructions, agentInstructions, describeTool, stripCloudFooter, tool, str, workspaceSchema, cloudSchema, cloudTool, batchReadLimits, batchReadProperties, readAnno, writeAnno, cmdAnno, isValidWorkspaceName, systemWorkspaces, workspaceNames, blenderExecutable, userLocalAppData, userRoamingAppData, defaultCodexExecutable, defaultAgyExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, resolveExecutable, blockedHostBinaries, assertAllowedHostExecutable, memoryConstitutionSchema, memoryTaskSchema, memoryPdcaSchema, validateMemoryValue, tools } from './src/bridge/bridge-schemas.mjs';
 import { executeWorkspaceBootstrap } from './src/bridge/bridge-bootstrap.mjs';
 import { parseHttpRange, findSystemFfmpegBin, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive, createBridgeMediaSubsystem } from './src/bridge/bridge-media.mjs';
@@ -69,7 +70,7 @@ import { handleMemoryTaskTools } from './src/bridge/handlers/memory-task-handler
 import { handleBatchAction } from './src/bridge/handlers/batch-handler.mjs';
 import { closePtcIsolatePool, runBridgeDshPtcCall } from './src/infra/dsh-power.mjs';
 import { compactTelemetryForReadPayload, getQuickImageTelemetry, loadMediaMounts, registerReadOnlyMediaMount, removeReadOnlyMediaMount, renderPrecisionImageView, resolveVisionStateDir, runVisionOperation, shutdownVisionWorker } from './src/eval/vision-engine.mjs';
-export { pinWorkspaceRootIdentity, clearRootRealpathCache, isSensitiveInternalMediaPath, isSafeEnvTemplateName, assertNoProtectedCredentialExecArgs, jailedPath, cloudSchema, isValidWorkspaceName, systemWorkspaces, blenderExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, tools, parseHttpRange, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive };
+export { pinWorkspaceRootIdentity, clearRootRealpathCache, isSensitiveInternalMediaPath, isSafeEnvTemplateName, assertNoProtectedCredentialExecArgs, healToolArguments, formatSchemaValidationError, createRepeatToolTracker, enrichSpillPayload, jailedPath, cloudSchema, isValidWorkspaceName, systemWorkspaces, blenderExecutable, adbExecutable, detectPythonExecutable, detectPythonScriptExecutable, hostExecutables, tools, parseHttpRange, ensureBrowserPlayableMp4, streamMediaResponse, keepEventStreamAlive };
 
 export async function createBridge({root,secret,approval=nativeApproval,approvalPolicy:initialApprovalPolicy,approvalTimeout=120000,runner,subagentLauncher=null,home=process.env.DSH_HOME,workspaces:configuredWorkspaces,followUpIntervalMs=Number(process.env.BRIDGE_FOLLOW_UP_INTERVAL_MS??1200000),followUpPolicy=process.env.BRIDGE_FOLLOW_UP_POLICY??'advisory',jevGate=process.env.JEV_GATE_MODE??'auto',jevNotaryUrl=DEFAULT_NOTARY_URL,jevVaultDir=null,peerConfigPath=null,_allowTestJevOrigin=false,now=Date.now}={}) {
   if(!root||!secret||!/^[a-f0-9]{64}$/i.test(secret)) throw Error('WORKSPACE_ROOT and a 256-bit hex BRIDGE_SECRET are required');
@@ -235,6 +236,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
     return !isEphemeralTestRoot(wsRoot);
   };
   let sequence=0,sessionContextBytes=0,followUpTail=Promise.resolve();
+  const repeatToolTracker=createRepeatToolTracker();
   let lastToolAdmittedAt=0,lastToolCompletedAt=0,lastCompletedTool='',lastToolWorkspace='',lastToolConvId='';
   let browserCleanseSeq=0,browserCleanseAggressive=false,browserCleanseRequestedAt=0;
   function requestBrowserCleanse({aggressive=true}={}){
@@ -1204,6 +1206,8 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
       if(!schema&&harnessError)throw Error('DSH unavailable: '+harnessError);
       if(!schema||!args||typeof args!=='object'||Array.isArray(args)) throw Error('Invalid tool');
       args=stripDangerousProtoKeys(Object.fromEntries(Object.entries(args).filter(([key,val])=>!key.startsWith('__')&&key!=='constructor'&&key!=='prototype'&&val!==undefined&&(val!==null||(schema.required??[]).includes(key)))));
+      const healedArgsRes=healToolArguments(args,schema);
+      if(healedArgsRes.healedFields.length>0){args=healedArgsRes.args;entry.healedFields=healedArgsRes.healedFields;}
       if(name==='dsh_exec'){
         if(args.executable!==undefined&&args.command!==undefined&&args.executable!==args.command)throw Error('Conflicting dsh_exec executable and command');
         if(args.executable===undefined&&args.command!==undefined)args.executable=args.command;
@@ -1221,7 +1225,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         if((key==='workspace'&&typeof args[key]==='string'&&!args[key].includes('\0'))||(key==='syncToPeers'&&typeof args[key]==='boolean'))continue;
         const s=schema.properties[key];
         const value=args[key];
-        if(!s||(s.type==='array'?!Array.isArray(value)||value.length<(s.minItems??0)||value.length>(s.maxItems??Infinity)||value.some(item=>typeof item!==s.items.type||(typeof item==='string'&&item.includes('\0'))):typeof value!==s.type.replace('integer','number'))||(s.type==='integer'&&(!Number.isSafeInteger(value)||value<(s.minimum??0)||value>(s.maximum??Infinity)))||(s.enum&&!s.enum.includes(value))) throw Error('Invalid arguments');
+        if(!s||(s.type==='array'?!Array.isArray(value)||value.length<(s.minItems??0)||value.length>(s.maxItems??Infinity)||value.some(item=>typeof item!==s.items.type||(typeof item==='string'&&item.includes('\0'))):typeof value!==s.type.replace('integer','number'))||(s.type==='integer'&&(!Number.isSafeInteger(value)||value<(s.minimum??0)||value>(s.maximum??Infinity)))||(s.enum&&!s.enum.includes(value))) throw Error(formatSchemaValidationError(name,key,value,s));
       }
       for(const key of schema.required??[]) if(!(key in args)) throw Error('Missing '+key);
       if((name==='read_file'||name==='read_files')&&args.crop!==undefined)validateCropBox(args.crop);
@@ -1410,7 +1414,7 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
               if(parsedTextObj[k]!==undefined)structuredSummary[k]=parsedTextObj[k];
             }
           }
-          const offloaded={
+          const offloaded=enrichSpillPayload({
             offloadedToLocalCache:true,
             tool:name,
             cachePath:cacheRel,
@@ -1419,9 +1423,13 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
             ...(structuredSummary&&Object.keys(structuredSummary).length?{summary:structuredSummary}:{}),
             preview:fullText.slice(0,contextCritical?1200:2400),
             hint:`Full output (${fullText.length} chars) cached in local project at ${cacheRel} to prevent browser tab memory & token accumulation. Use read_files({ paths: ["${cacheRel}"], start_line: 1, end_line: 120 }) to inspect slices, or memory_record({ action: "compact_context" | "sync_notebook" }) to compact or dispatch to Gemini Notebook.`
-          };
+          },fullText,cacheRel,entry.id);
           result={...text(offloaded),isError:Boolean(result.isError)};
         }catch{}
+      }
+      const repeatWarning=repeatToolTracker.observe({sessionKey,toolName:name,args,ok:entry.ok});
+      if(repeatWarning){
+        result=attachAdvisoryNotice(result,'_loopHygiene',repeatWarning.advisory);
       }
       const inlineText=(result.content??[]).filter(block=>block.type==='text').map(block=>block.text).join('\n');
       const responseBytes=Buffer.byteLength(inlineText,'utf8');
