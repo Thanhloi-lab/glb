@@ -20,7 +20,7 @@ export async function ensureSandboxImagePinned() {
     } catch {}
   }
   const tag = 'computer-mcp-sandbox:local';
-  await docker(['build', '--pull=missing', '-t', tag, sandboxDir], { timeoutMs: 180000 });
+  await docker(['build', '--pull=false', '-t', tag, sandboxDir], { timeoutMs: 180000 });
   const idRes = await docker(['image', 'inspect', tag, '--format', '{{.Id}}'], { timeoutMs: 5000 });
   const digest = idRes.stdout.trim();
   if (!/^sha256:[a-f0-9]{64}$/.test(digest)) {

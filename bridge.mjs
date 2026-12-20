@@ -786,7 +786,8 @@ export async function createBridge({root,secret,approval=nativeApproval,approval
         if(flagIndex!==-1&&flagIndex+1<finalArgv.length){
           const inlineCode=finalArgv[flagIndex+1];
           if(typeof inlineCode==='string'&&(inlineCode.length>12000||finalArgv.reduce((acc,a)=>acc+a.length,0)>20000)){
-            const ext=isNode?'.mjs':'.py';
+            const isEsmEval=finalArgv.includes('--input-type=module')||(/\b(?:import\s+(?:[\w*{}\s,]+\s+from\s+)?['"]|export\s+(?:default|const|let|var|function|class|async)\b)/.test(inlineCode)&&!/\brequire\s*\(/.test(inlineCode));
+            const ext=isNode?(isEsmEval?'.mjs':'.cjs'):'.py';
             const tempDir=path.join(target,'.agents');
             await fs.mkdir(tempDir,{recursive:true});
             tempScriptPath=path.join(tempDir,`.tmp-inline-${randomUUID()}${ext}`);

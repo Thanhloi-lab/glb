@@ -42,7 +42,8 @@ export function queryUserEnvWin32(name) {
     const regOut = execFileSync('reg.exe', ['query', 'HKCU\\Environment', '/v', name], {
       encoding: 'utf8',
       windowsHide: true,
-      timeout: 1500
+      timeout: 1500,
+      stdio: ['ignore', 'pipe', 'ignore']
     });
     const m = regOut.match(/REG_(?:EXPAND_)?SZ\s+(.+)/i);
     return m ? m[1].trim() : '';
